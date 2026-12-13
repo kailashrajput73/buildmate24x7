@@ -34,6 +34,9 @@ const tabIndex = (tab?: string) =>
     0,
     tabs.findIndex((t) => t.tab === tab),
   );
+/** Phone bottom bar: Home + Wishlist only (each takes half the width). The Categories tab itself stays — the web side
+ *  menu and links that open it keep working; categories are also on the Home screen ("Shop by Category"). */
+const bottomTabs = tabs.filter((t) => t.tab !== 'categories');
 
 /**
  * Flutter `MainShell` — root shell after authentication. Mobile keeps the
@@ -110,15 +113,15 @@ export function MainShell() {
       <StorefrontFooter webOnly />
 
       <BottomNav aria-label="Main menu">
-        {tabs.map((tab, i) => (
+        {bottomTabs.map((tab) => (
           <BottomNavItem
             key={tab.tab}
             type="button"
-            $active={i === index}
-            aria-current={i === index ? 'page' : undefined}
-            onClick={() => setIndex(i)}
+            $active={tab.tab === current.tab}
+            aria-current={tab.tab === current.tab ? 'page' : undefined}
+            onClick={() => setIndex(tabIndex(tab.tab))}
           >
-            <BottomNavIndicator $active={i === index}>
+            <BottomNavIndicator $active={tab.tab === current.tab}>
               <i className={`pi ${tab.icon}`} aria-hidden="true" />
             </BottomNavIndicator>
             <BottomNavLabel>{tab.label}</BottomNavLabel>

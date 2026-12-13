@@ -16,10 +16,12 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
     : { title: `${c.name} — coming soon`, robots: { index: false } }
 }
 
-export default async function CategoryPage({ params }: { params: { id: string } }) {
+export default async function CategoryPage({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | string[] | undefined> }) {
   const c = await category(params.id)
   if (!c) notFound()
   // No products yet: the Coming soon page instead of an empty list. It switches on once admin adds a product.
   if (c.productCount <= 0) return <CategoryComingSoon categoryId={c.id} />
-  return <CategoryBrowse categoryId={c.id} categoryName={c.name} />
+  // The filters in the address (kept when the customer comes Back from a product) — same as the browser reads them.
+  const search = new URLSearchParams(Object.entries(searchParams).flatMap(([k, v]) => (Array.isArray(v) ? v.slice(0, 1) : v != null ? [v] : []).map((x) => [k, x] as [string, string]))).toString()
+  return <CategoryBrowse categoryId={c.id} categoryName={c.name} initialSearch={search ? `?${search}` : ''} />
 }
