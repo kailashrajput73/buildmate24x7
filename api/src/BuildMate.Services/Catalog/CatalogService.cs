@@ -155,15 +155,19 @@ public class CatalogService : ICatalogService
     private static string Like(string word) => $"%{word.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
 
     /// <summary>Search tiers for one word, tried in order until one finds something:
-    /// 0 = the word as a WHOLE word (singular or plural) in what the product is — its name, code, size family,
-    ///     catalogue family, type, class, size — or a brand whose name starts with it ("Havells").
-    ///     "pipe" finds "CPVC Pipe" / "Pipes" but not "Pipeline", and "switch" not "Switchboard Cable";
-    /// 1 = the whole word in its sub-category name ("Switches &amp; Sockets" only when no product is called a switch);
-    /// 2 = the word anywhere inside its own fields and sub-category (partly typed words: "swi");
-    /// 3 = also its type and brand; 4 = also its other names (aliases, translations); 5 = also the category name and
+    /// 0 = the word as a WHOLE word (singular or plural) in the product's name or code, or a brand whose name starts
+    ///     with it ("Havells") — or in how it is classified (size family, catalogue family, type, class, size) when its
+    ///     category also has products NAMED with the word. "pipe" finds "CPVC Pipe" / "Pipes" but not "Pipeline", and
+    ///     "switch" not "Switchboard Cable"; "cpvc" also finds King's elbows whose Type is CPVC (their category has
+    ///     products named CPVC), but a fan regulator whose family field wrongly says "Pipe" does not appear among pipes
+    ///     (no Electrical product is named pipe);
+    /// 1 = the whole word in how it is classified, in any category (only when no product is named with the word);
+    /// 2 = the whole word in its sub-category name ("Switches &amp; Sockets" only when no product is called a switch);
+    /// 3 = the word anywhere inside its own fields and sub-category (partly typed words: "swi");
+    /// 4 = also its type and brand; 5 = also its other names (aliases, translations); 6 = also the category name and
     /// specs. "pipe" therefore finds pipes only, not every fitting of the "Pipe &amp; Fitting" category, of a "… Pipes"
     /// brand or with a "garam pani pipe" alias.</summary>
-    private const int LastSearchTier = 5;
+    private const int LastSearchTier = 6;
 
     /// <summary>PostgreSQL regular expression for one search word as a whole word, singular or plural:
     /// "pipe"/"pipes" → \m(pipes|pipe|pip)(e?s)?\M (matches pipe, pipes).</summary>
@@ -176,30 +180,47 @@ public class CatalogService : ICatalogService
         return @"\m(" + string.Join("|", stems.Distinct().Select(Regex.Escape)) + @")(e?s)?\M";
     }
 
-    /// <summary>Products where <paramref name="word"/> is a whole word of their own fields (search tier 0).</summary>
+    /// <summary>Search tier 0: <paramref name="word"/> is a whole word of the product's name or code, or starts its
+    /// brand; or of how it is classified, when other products in its category (among <paramref name="q"/>) are named
+    /// with the word.</summary>
     private static IQueryable<Product> WholeWordMatches(IQueryable<Product> q, string word)
     {
         var pattern = WholeWord(word);
         var brandStart = "^" + pattern[2..];
         return q.Where(p => Regex.IsMatch(p.Name, pattern, RegexOptions.IgnoreCase) || Regex.IsMatch(p.Code, pattern, RegexOptions.IgnoreCase)
-                            || (p.VariantFamily != null && Regex.IsMatch(p.VariantFamily, pattern, RegexOptions.IgnoreCase))
+                            || Regex.IsMatch(p.Brand.Name, brandStart, RegexOptions.IgnoreCase)
+                            || (((p.VariantFamily != null && Regex.IsMatch(p.VariantFamily, pattern, RegexOptions.IgnoreCase))
+                                 || (p.CatalogFamily != null && Regex.IsMatch(p.CatalogFamily.Name, pattern, RegexOptions.IgnoreCase))
+                                 || (p.ProductType != null && Regex.IsMatch(p.ProductType.Name, pattern, RegexOptions.IgnoreCase))
+                                 || (p.ProductClass != null && Regex.IsMatch(p.ProductClass, pattern, RegexOptions.IgnoreCase))
+                                 || (p.Size != null && Regex.IsMatch(p.Size, pattern, RegexOptions.IgnoreCase)))
+                                && q.Any(n => n.CategoryId == p.CategoryId
+                                              && (Regex.IsMatch(n.Name, pattern, RegexOptions.IgnoreCase) || Regex.IsMatch(n.Code, pattern, RegexOptions.IgnoreCase)
+                                                  || Regex.IsMatch(n.Brand.Name, brandStart, RegexOptions.IgnoreCase)))));
+    }
+
+    /// <summary>Search tier 1: the word is a whole word of how the product is classified (any category).</summary>
+    private static IQueryable<Product> ClassifiedMatches(IQueryable<Product> q, string word)
+    {
+        var pattern = WholeWord(word);
+        return q.Where(p => (p.VariantFamily != null && Regex.IsMatch(p.VariantFamily, pattern, RegexOptions.IgnoreCase))
                             || (p.CatalogFamily != null && Regex.IsMatch(p.CatalogFamily.Name, pattern, RegexOptions.IgnoreCase))
                             || (p.ProductType != null && Regex.IsMatch(p.ProductType.Name, pattern, RegexOptions.IgnoreCase))
                             || (p.ProductClass != null && Regex.IsMatch(p.ProductClass, pattern, RegexOptions.IgnoreCase))
-                            || (p.Size != null && Regex.IsMatch(p.Size, pattern, RegexOptions.IgnoreCase))
-                            || Regex.IsMatch(p.Brand.Name, brandStart, RegexOptions.IgnoreCase));
+                            || (p.Size != null && Regex.IsMatch(p.Size, pattern, RegexOptions.IgnoreCase)));
     }
 
     private static IQueryable<Product> Matches(IQueryable<Product> q, string word, int tier)
     {
         if (tier == 0) return WholeWordMatches(q, word);
-        if (tier == 1)
+        if (tier == 1) return ClassifiedMatches(q, word);
+        if (tier == 2)
         {
             var pattern = WholeWord(word);
             return q.Where(p => p.SubCategory != null && Regex.IsMatch(p.SubCategory.Name, pattern, RegexOptions.IgnoreCase));
         }
         var like = Like(word);
-        tier -= 2;
+        tier -= 3;
         return q.Where(p => EF.Functions.ILike(p.Name, like) || EF.Functions.ILike(p.Code, like)
                      || (p.VariantFamily != null && EF.Functions.ILike(p.VariantFamily, like))
                      || (p.CatalogFamily != null && EF.Functions.ILike(p.CatalogFamily.Name, like))

@@ -88,8 +88,17 @@ const PAGE = 24;
 export function Search({ initialQuery = '', initialCategory = null }: { initialQuery?: string; initialCategory?: number | null }) {
   const navigate = useNavigate();
   const { raw } = useCatalog();
-  const [q, setQ] = useState(initialQuery);
-  const [categoryId, setCategoryId] = useState<number | null>(initialCategory);
+  // Search words, category chip and how many "Show more" pages were open live in the address (?q=…&categoryId=…&page=…),
+  // so Back from a product (or Forward / refresh) shows the same search. Read in the browser; the server gets them as props.
+  const address = () => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+  const [q, setQ] = useState(() => (typeof window !== 'undefined' ? address().get('q') ?? '' : initialQuery));
+  const [categoryId, setCategoryId] = useState<number | null>(() => {
+    if (typeof window === 'undefined') return initialCategory;
+    const id = Number(address().get('categoryId'));
+    return Number.isInteger(id) && id > 0 ? id : null;
+  });
+  // Pages to load again on return (the API sends at most 200 products at once).
+  const restorePages = useRef(Math.min(Math.floor(200 / PAGE), Math.max(1, Number(address().get('page')) || 1)));
   const [items, setItems] = useState<ProductCard[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -107,15 +116,18 @@ export function Search({ initialQuery = '', initialCategory = null }: { initialQ
     const t = setTimeout(async () => {
       if (!term && categoryId == null) { setItems([]); setTotal(0); return; }
       setLoading(true);
-      const qs = new URLSearchParams({ collapse: 'true', pageSize: String(PAGE), page: '1' });
+      const pages = restorePages.current; restorePages.current = 1;
+      const qs = new URLSearchParams({ collapse: 'true', pageSize: String(PAGE * pages), page: '1' });
       if (term) qs.set('q', term);
       if (categoryId != null) qs.set('categoryId', String(categoryId));
       try {
         const r = await api<Paged<ProductCard>>(`/api/catalog/products?${qs}`);
         if (!live) return;
-        setItems(r.items); setTotal(r.total); setPage(1);
+        setItems(r.items); setTotal(r.total); setPage(pages);
         const url = new URL(window.location.href);
         if (term) url.searchParams.set('q', term); else url.searchParams.delete('q');
+        if (categoryId != null) url.searchParams.set('categoryId', String(categoryId)); else url.searchParams.delete('categoryId');
+        if (pages > 1) url.searchParams.set('page', String(pages)); else url.searchParams.delete('page');
         window.history.replaceState(window.history.state, '', url);
       } catch { if (live) { setItems([]); setTotal(0); } } finally { if (live) setLoading(false); }
     }, 250);
@@ -133,6 +145,9 @@ export function Search({ initialQuery = '', initialCategory = null }: { initialQ
       const r = await api<Paged<ProductCard>>(`/api/catalog/products?${qs}`);
       if (current.current !== key) return; // the search changed meanwhile
       setItems((x) => [...x, ...r.items]); setPage((p) => p + 1);
+      const url = new URL(window.location.href);
+      url.searchParams.set('page', String(page + 1));
+      window.history.replaceState(window.history.state, '', url);
     } finally { if (current.current === key) setLoading(false); }
   };
 

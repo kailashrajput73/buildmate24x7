@@ -560,9 +560,15 @@ function search(q, v) {
     // "pipe" finds "CPVC Pipe" but not "Pipeline", "switch" not "Switchboard Cable".
     const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const wordRe = (t) => { const stems = [t]; if (t.length > 3 && t.endsWith('es')) stems.push(t.slice(0, -2)); if (t.length > 3 && t.endsWith('s')) stems.push(t.slice(0, -1)); return `(${[...new Set(stems)].map(esc).join('|')})(e?s)?(?![\\p{L}\\p{N}_])` }
-    const whole = (p, t) => {
+    // Same tiers as CatalogService: named (name, code, brand start) first; classification fields (family, type, class,
+    // size) count only where the product's category also has products named with the word.
+    const named = (p, t) => {
       const re = new RegExp(`(?<![\\p{L}\\p{N}_])${wordRe(t)}`, 'iu')
-      return [p.name, p.code, p.variantFamily, p.familyName, p.productClass, p.size, typeName(p)].filter(Boolean).some((f) => re.test(f)) || new RegExp(`^${wordRe(t)}`, 'iu').test(brName(p.brandId) ?? '')
+      return [p.name, p.code].some((f) => re.test(f ?? '')) || new RegExp(`^${wordRe(t)}`, 'iu').test(brName(p.brandId) ?? '')
+    }
+    const classified = (p, t) => {
+      const re = new RegExp(`(?<![\\p{L}\\p{N}_])${wordRe(t)}`, 'iu')
+      return [p.variantFamily, p.familyName, p.productClass, p.size, typeName(p)].filter(Boolean).some((f) => re.test(f))
     }
     const wholeSub = (p, t) => new RegExp(`(?<![\\p{L}\\p{N}_])${wordRe(t)}`, 'iu').test(subName(p.subCategoryId) ?? '')
     const exact = rows.filter((p) => p.code.toLowerCase() === full || (p.barcode ?? '') === q.q.trim())
@@ -570,8 +576,11 @@ function search(q, v) {
     if (!found.length) {
       found = rows
       for (const t of terms) {
-        const w = found.filter((p) => whole(p, t))
+        const namedCats = new Set(found.filter((p) => named(p, t)).map((p) => p.categoryId))
+        const w = found.filter((p) => named(p, t) || (classified(p, t) && namedCats.has(p.categoryId)))
         if (w.length) { found = w; continue }
+        const wc = found.filter((p) => classified(p, t))
+        if (wc.length) { found = wc; continue }
         const ws = found.filter((p) => wholeSub(p, t))
         if (ws.length) { found = ws; continue }
         for (let tier = 0; tier < tiers.length; tier++) {

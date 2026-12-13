@@ -136,13 +136,41 @@ function FamilyCard({ p, onOpen }: { p: Card_; onOpen: () => void }) {
   );
 }
 
-export function CategoryBrowse({ categoryId, categoryName }: { categoryId: number; categoryName: string }) {
+// ── Filters live in the page address (?typeId=…&brandId=…&size=…&sort=…&page=2) ──────────────────────────────
+// so they are still there after opening a product and pressing Back (or Forward, or refreshing). Opening the category
+// afresh from a menu has no filters in its address, so it starts clean. Attribute filters (Module, Color, …) use the
+// API's own parameter names; any other address parameter is kept as one, but shown only if the category offers it.
+const FILTER_KEYS = ['typeId', 'subCategoryId', 'brandId', 'class', 'size', 'length', 'sort'] as const;
+const NOT_FILTERS = /^(page|categoryId|collapse|pageSize|q|utm_.*|fbclid|gclid)$/i;
+type Filters = { [K in (typeof FILTER_KEYS)[number]]: string } & { attrs: Record<string, string>; page: number };
+
+function filtersFromAddress(search: string): Filters {
+  const sp = new URLSearchParams(search);
+  const f = { typeId: '', subCategoryId: '', brandId: '', class: '', size: '', length: '', sort: '', attrs: {} as Record<string, string>, page: 1 };
+  for (const k of FILTER_KEYS) f[k] = sp.get(k)?.trim() ?? '';
+  const page = Number(sp.get('page'));
+  f.page = Number.isInteger(page) && page > 1 ? page : 1;
+  sp.forEach((v, k) => { if (v.trim() && !NOT_FILTERS.test(k) && !(FILTER_KEYS as readonly string[]).includes(k)) f.attrs[k] = v.trim(); });
+  return f;
+}
+
+function addressFromFilters(f: Filters): string {
+  const sp = new URLSearchParams();
+  for (const k of FILTER_KEYS) if (f[k]) sp.set(k, f[k]);
+  for (const [k, v] of Object.entries(f.attrs)) if (v) sp.set(k, v);
+  if (f.page > 1) sp.set('page', String(f.page));
+  const s = sp.toString();
+  return s ? `?${s}` : '';
+}
+
+export function CategoryBrowse({ categoryId, categoryName, initialSearch = '' }: { categoryId: number; categoryName: string; initialSearch?: string }) {
   const theme = useTheme();
   const navigate = useNavigate();
   const maybePop = useMaybePop();
   const { raw: tree } = useCatalog();
   const reset = { typeId: '', subCategoryId: '', brandId: '', class: '', size: '', length: '', attrs: {} as Record<string, string>, sort: '', page: 1 };
-  const [filters, setFilters] = useState(reset);
+  // Read from the address in the browser (Back / Forward / refresh); the server render gets the same address as a prop.
+  const [filters, setFilters] = useState<Filters>(() => filtersFromAddress(typeof window !== 'undefined' ? window.location.search : initialSearch));
   const [types, setTypes] = useState<TypeRef[]>([]);
   const [facets, setFacets] = useState<Facets>({ types: [], brands: [], classes: [], sizes: [], lengths: [] });
   const [data, setData] = useState<Paged<Card_> | null>(null);
@@ -155,7 +183,19 @@ export function CategoryBrowse({ categoryId, categoryName }: { categoryId: numbe
   const attrRef = (key: string) => (attrRefs.current[key] ??= { current: null });
   const refs = { sort: useRef<HTMLButtonElement>(null), size: useRef<HTMLButtonElement>(null), brand: useRef<HTMLButtonElement>(null), class: useRef<HTMLButtonElement>(null), length: useRef<HTMLButtonElement>(null) };
 
-  useEffect(() => { setFilters(reset); }, [categoryId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Another category in the same page: start clean. (Not on first load, which keeps the filters from the address.)
+  const shownCategory = useRef(categoryId);
+  useEffect(() => {
+    if (shownCategory.current === categoryId) return;
+    shownCategory.current = categoryId;
+    setFilters(reset);
+  }, [categoryId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Every filter change updates this page's address in place (no extra Back steps).
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    url.search = addressFromFilters(filters);
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+  }, [filters]);
   useEffect(() => {
     let alive = true;
     setLoading(true); setError('');
@@ -335,7 +375,7 @@ export function CategoryBrowse({ categoryId, categoryName }: { categoryId: numbe
               {brandName && <FilterChip type="button" aria-label={`Clear brand ${brandName}`} onClick={() => set({ brandId: '', class: '', size: '', length: '', attrs: {} })}>{brandName}<i className="pi pi-times" aria-hidden="true" /></FilterChip>}
               {filters.class && <FilterChip type="button" aria-label={`Clear ${classLabel.toLowerCase()} ${filters.class}`} onClick={() => set({ class: '' })}>{filters.class}<i className="pi pi-times" aria-hidden="true" /></FilterChip>}
               {filters.length && <FilterChip type="button" aria-label={`Clear length ${filters.length}`} onClick={() => set({ length: '' })}>{filters.length}<i className="pi pi-times" aria-hidden="true" /></FilterChip>}
-              {Object.entries(filters.attrs).filter(([, v]) => v).map(([k, v]) => <FilterChip key={k} type="button" aria-label={`Clear ${v}`} onClick={() => setAttr(k, '')}>{v}<i className="pi pi-times" aria-hidden="true" /></FilterChip>)}
+              {Object.entries(filters.attrs).filter(([k, v]) => v && (facets.attributes ?? []).some((a) => a.key === k)).map(([k, v]) => <FilterChip key={k} type="button" aria-label={`Clear ${v}`} onClick={() => setAttr(k, '')}>{v}<i className="pi pi-times" aria-hidden="true" /></FilterChip>)}
             </ResultsBar>
             {!data?.items.length ? (
               <StateMsg icon="pi-box" title={category?.productCount === 0 ? 'Coming soon' : 'No products match'} subtitle={category?.productCount === 0 ? 'Products in this category are being added.' : 'Try another type or clear a filter.'} />
