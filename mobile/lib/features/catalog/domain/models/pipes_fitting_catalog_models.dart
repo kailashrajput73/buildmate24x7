@@ -19,6 +19,7 @@ class PipesFittingProduct {
     this.stock,
     this.unit = 'pcs',
     this.productClass,
+    this.specifications = const {},
   });
 
   final String? id;
@@ -36,6 +37,7 @@ class PipesFittingProduct {
   final double? stock;
   final String unit;
   final String? productClass;
+  final Map<String, String> specifications;
 
   double get displayPrice {
     if (sellingPrice != null && sellingPrice! > 0) return sellingPrice!;

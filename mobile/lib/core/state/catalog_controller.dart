@@ -33,6 +33,7 @@ class CatalogController extends ChangeNotifier {
   List<Category> _categories = const [];
   PipesFittingCatalog? _pipesFittingCatalog;
   PipesFittingCatalog? _electricalsCatalog;
+  Map<String, PipesFittingCatalog> _categoryCatalogs = const {};
   Map<String, String> _pipeMaterialTypeImages = const {};
   String _apiSyncToken = '';
 
@@ -52,8 +53,10 @@ class CatalogController extends ChangeNotifier {
 
   List<ProductVariant> get pipeVariants {
     if (!_useApi) return const [];
+    final categoryId = _pipesCategoryId();
+    if (categoryId == null) return const [];
     return _apiVariants
-        .where((v) => CatalogApiMapper.isPipesCategory(v.categoryName))
+        .where((v) => v.categoryId == categoryId)
         .toList();
   }
 
@@ -70,6 +73,14 @@ class CatalogController extends ChangeNotifier {
     return module == CategoryModuleKind.electricals
         ? _electricalsCatalog
         : _pipesFittingCatalog;
+  }
+
+  /// Same category hierarchy for every active category, built from its live
+  /// products and API type/subcategory values.
+  PipesFittingCatalog? catalogForCategory(String categoryId) {
+    if (categoryId == _pipesCategoryId()) return _pipesFittingCatalog;
+    if (categoryId == _electricalCategoryId()) return _electricalsCatalog;
+    return _categoryCatalogs[categoryId];
   }
 
   /// Type image URLs are not part of the ASP.NET Type DTO; product imagery is
@@ -186,7 +197,7 @@ class CatalogController extends ChangeNotifier {
 
   String? _pipesCategoryId() {
     for (final c in _categories) {
-      if (CatalogApiMapper.isPipesCategory(c.name)) {
+      if (CatalogApiMapper.isPipesModuleCategory(c.name)) {
         return c.id;
       }
     }
@@ -195,7 +206,7 @@ class CatalogController extends ChangeNotifier {
 
   String? _electricalCategoryId() {
     for (final c in _categories) {
-      if (CatalogApiMapper.isElectricalCategory(c.name)) {
+      if (CatalogApiMapper.isElectricalModuleCategory(c.name)) {
         return c.id;
       }
     }
@@ -593,6 +604,13 @@ class CatalogController extends ChangeNotifier {
   void _dropInactiveCatalogs() {
     var dropped = false;
     final activeCategoryIds = _categories.map((category) => category.id).toSet();
+    final activeCategoryCatalogs = Map<String, PipesFittingCatalog>.fromEntries(
+      _categoryCatalogs.entries.where((entry) => activeCategoryIds.contains(entry.key)),
+    );
+    if (activeCategoryCatalogs.length != _categoryCatalogs.length) {
+      _categoryCatalogs = activeCategoryCatalogs;
+      dropped = true;
+    }
     final activeVariants = _apiVariants
         .where((variant) => activeCategoryIds.contains(variant.categoryId))
         .toList();
@@ -603,14 +621,14 @@ class CatalogController extends ChangeNotifier {
     if (_pipesCategoryId() == null && _pipesFittingCatalog != null) {
       _pipesFittingCatalog = null;
       _apiVariants = _apiVariants
-          .where((v) => !CatalogApiMapper.isPipesCategory(v.categoryName))
+          .where((v) => v.categoryId != _pipesCategoryId())
           .toList();
       dropped = true;
     }
     if (_electricalCategoryId() == null && _electricalsCatalog != null) {
       _electricalsCatalog = null;
       _apiVariants = _apiVariants
-          .where((v) => !CatalogApiMapper.isElectricalCategory(v.categoryName))
+          .where((v) => v.categoryId != _electricalCategoryId())
           .toList();
       dropped = true;
     }
@@ -636,11 +654,20 @@ class CatalogController extends ChangeNotifier {
     final activeItems = items
         .where((item) => item.isActive && item.id.isNotEmpty)
         .toList();
-    final pipeItems = CatalogApiMapper.filterPipeItems(activeItems);
-    final electricalItems = CatalogApiMapper.filterElectricalItems(activeItems);
-
     final pipesCategoryId = _pipesCategoryId() ?? '';
     final electricalCategoryId = _electricalCategoryId() ?? '';
+
+    List<ApiCatalogProduct> categoryItemsFor(String categoryId) {
+      final category = categoryById(categoryId);
+      if (category == null) return const [];
+      return activeItems.where((item) {
+        return item.categoryId == categoryId ||
+            item.category.toLowerCase() == category.name.toLowerCase();
+      }).toList();
+    }
+
+    final pipeItems = categoryItemsFor(pipesCategoryId);
+    final electricalItems = categoryItemsFor(electricalCategoryId);
 
     final materialImages = await _loadPipeMaterialImages();
     final materialImagesChanged =
@@ -668,12 +695,27 @@ class CatalogController extends ChangeNotifier {
       materialImagesByName: materialImages,
     );
 
+    final nextCategoryCatalogs = <String, PipesFittingCatalog>{};
+    final itemsForCategory = <String, List<ApiCatalogProduct>>{};
+    for (final category in _categories) {
+      final categoryItems = categoryItemsFor(category.id);
+      itemsForCategory[category.id] = categoryItems;
+      if (category.id == pipesCategoryId ||
+          category.id == electricalCategoryId) continue;
+      nextCategoryCatalogs[category.id] =
+          CatalogApiMapper.toPipesFittingCatalog(
+        categoryItems,
+        categoryLabel: category.name,
+        pipesOnly: false,
+      );
+    }
+
     if (!authoritative &&
         nextPipeTree.types.isEmpty &&
         (_pipesFittingCatalog?.types.isNotEmpty ?? false)) {
       nextPipeTree = _pipesFittingCatalog!;
       pipeVariants = _apiVariants
-          .where((v) => CatalogApiMapper.isPipesCategory(v.categoryName))
+          .where((v) => v.categoryId == pipesCategoryId)
           .toList();
     }
     if (!authoritative &&
@@ -681,20 +723,20 @@ class CatalogController extends ChangeNotifier {
         (_electricalsCatalog?.types.isNotEmpty ?? false)) {
       nextElectricalTree = _electricalsCatalog!;
       electricalVariants = _apiVariants
-          .where(
-            (v) => CatalogApiMapper.isElectricalCategory(v.categoryName),
-          )
+          .where((v) => v.categoryId == electricalCategoryId)
           .toList();
     }
 
-    final otherVariants = CatalogApiMapper.toVariants(
-      activeItems
-          .where((item) =>
-              !CatalogApiMapper.isPipesCategory(item.category) &&
-              !CatalogApiMapper.isElectricalCategory(item.category))
-          .toList(),
-      alreadyFiltered: true,
-    );
+    final otherVariants = _categories
+        .where((category) =>
+            category.id != pipesCategoryId &&
+            category.id != electricalCategoryId)
+        .expand((category) => CatalogApiMapper.toVariants(
+              itemsForCategory[category.id] ?? const [],
+              categoryId: category.id,
+              alreadyFiltered: true,
+            ))
+        .toList();
     final nextVariants = [...otherVariants, ...pipeVariants, ...electricalVariants];
 
     if (!authoritative && nextVariants.isEmpty && _apiVariants.isNotEmpty) {
@@ -704,6 +746,7 @@ class CatalogController extends ChangeNotifier {
     final nextToken = items.map((e) => e.syncFingerprint).join('|');
 
     if (nextToken == _apiSyncToken && _apiVariants.isNotEmpty) {
+      _categoryCatalogs = nextCategoryCatalogs;
       if (materialImagesChanged) {
         _pipesFittingCatalog = nextPipeTree;
         _electricalsCatalog = nextElectricalTree;
@@ -718,6 +761,7 @@ class CatalogController extends ChangeNotifier {
     _apiVariants = nextVariants;
     _pipesFittingCatalog = nextPipeTree;
     _electricalsCatalog = nextElectricalTree;
+    _categoryCatalogs = nextCategoryCatalogs;
     _useApi = nextVariants.isNotEmpty;
     if (nextVariants.isEmpty && !hadCatalogBeforeApply) {
       _error = 'No products available from server';

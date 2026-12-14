@@ -30,9 +30,13 @@ class PipesFittingCategoryScreen extends StatefulWidget {
   const PipesFittingCategoryScreen({
     super.key,
     this.module = CategoryModuleKind.pipes,
+    this.categoryId,
+    this.categoryName,
   });
 
   final CategoryModuleKind module;
+  final String? categoryId;
+  final String? categoryName;
 
   @override
   State<PipesFittingCategoryScreen> createState() =>
@@ -700,6 +704,7 @@ class _PipesFittingCategoryScreenState
   String? _selectedBrand;
   String? _size;
   String? _class;
+  final Map<String, String> _selectedSpecifications = {};
   final GlobalKey _sortButtonKey = GlobalKey();
   final GlobalKey _sizeButtonKey = GlobalKey();
   final GlobalKey _brandButtonKey = GlobalKey();
@@ -708,16 +713,28 @@ class _PipesFittingCategoryScreenState
   OverlayEntry? _sizeOverlay;
   OverlayEntry? _brandOverlay;
   OverlayEntry? _classOverlay;
+  OverlayEntry? _specificationOverlay;
+  String? _openSpecification;
+  final Map<String, GlobalKey> _specificationButtonKeys = {};
 
   PipesFittingCatalog? _activeCatalog(CatalogController catalog) =>
-      catalog.catalogFor(widget.module);
+      widget.categoryId == null
+          ? catalog.catalogFor(widget.module)
+          : catalog.catalogForCategory(widget.categoryId!);
 
   bool _isCatalogMissing(CatalogController catalog) =>
       _activeCatalog(catalog) == null;
 
-  String get _screenTitle => widget.module == CategoryModuleKind.electricals
-      ? 'Electricals'
-      : 'Plumbing Pipes & Fittings';
+  bool get _isDynamicCategory => widget.categoryId != null;
+
+  String _screenTitle(CatalogController catalog) =>
+      widget.categoryName ??
+      (widget.categoryId == null
+          ? null
+          : catalog.categoryById(widget.categoryId!)?.name) ??
+      (widget.module == CategoryModuleKind.electricals
+          ? 'Electricals'
+          : 'Plumbing Pipes & Fittings');
 
   @override
   void initState() {
@@ -738,6 +755,7 @@ class _PipesFittingCategoryScreenState
     _closeSizeMenu();
     _closeBrandMenu();
     _closeClassMenu();
+    _closeSpecificationMenu();
     super.dispose();
   }
 
@@ -843,7 +861,23 @@ class _PipesFittingCategoryScreenState
     var groups = _groupsForSection(catalog, _selectedType, _subCategory);
 
     if (_selectedBrand != null) {
-      groups = groups.where((g) => _matchesBrand(g, _selectedBrand!)).toList();
+      if (_isDynamicCategory) {
+        groups = groups.map((group) {
+          final products = group.products
+              .where((product) =>
+                  product.brand.toLowerCase() == _selectedBrand!.toLowerCase())
+              .toList();
+          if (products.isEmpty) return null;
+          return _CategoryProductGroup(
+            title: group.title,
+            subCategory: group.subCategory,
+            className: group.className,
+            products: products,
+          );
+        }).whereType<_CategoryProductGroup>().toList();
+      } else {
+        groups = groups.where((g) => _matchesBrand(g, _selectedBrand!)).toList();
+      }
     }
     if (_size != null && _size!.isNotEmpty) {
       groups = groups.where((g) => _matchesSize(g, _size!)).toList();
@@ -853,6 +887,27 @@ class _PipesFittingCategoryScreenState
           .map((g) => _groupWithClassFilter(g, _class!))
           .where((g) => g.products.isNotEmpty)
           .toList();
+    }
+    if (_isDynamicCategory && _selectedSpecifications.isNotEmpty) {
+      groups = groups.map((group) {
+        final matchingProducts = group.products.where((product) {
+          return _selectedSpecifications.entries.every((filter) {
+            final value = product.specifications.entries
+                .where((entry) =>
+                    entry.key.toLowerCase() == filter.key.toLowerCase())
+                .map((entry) => entry.value.trim().toLowerCase())
+                .firstOrNull;
+            return value == filter.value.trim().toLowerCase();
+          });
+        }).toList();
+        if (matchingProducts.isEmpty) return null;
+        return _CategoryProductGroup(
+          title: group.title,
+          subCategory: group.subCategory,
+          className: group.className,
+          products: matchingProducts,
+        );
+      }).whereType<_CategoryProductGroup>().toList();
     }
 
     switch (_sort) {
@@ -887,6 +942,16 @@ class _PipesFittingCategoryScreenState
 
   String _subtitleFor(PipesFittingCatalog catalog) {
     final typeLabel = _selectedType;
+    if (_isDynamicCategory) {
+      if (_selectedBrand != null) {
+        return '$_selectedBrand ${catalog.category} products';
+      }
+      if (typeLabel != null && _subCategory != null) {
+        return 'Browse $typeLabel ${_subCategory!.toLowerCase()} products';
+      }
+      if (typeLabel != null) return 'Browse products in $typeLabel';
+      return 'Browse ${catalog.category} products';
+    }
     if (_selectedBrand != null) {
       final scope = typeLabel ?? catalog.category;
       return '$_selectedBrand brand $scope products';
@@ -925,6 +990,99 @@ class _PipesFittingCategoryScreenState
     _closeSizeMenu();
     _closeBrandMenu();
     _closeClassMenu();
+    _closeSpecificationMenu();
+  }
+
+  void _closeSpecificationMenu() {
+    _specificationOverlay?.remove();
+    _specificationOverlay = null;
+    _openSpecification = null;
+  }
+
+  List<String> _specificationNames(PipesFittingCatalog catalog) {
+    final names = <String>{};
+    for (final group
+        in _groupsForSection(catalog, _selectedType, _subCategory)) {
+      for (final product in group.products) {
+        for (final entry in product.specifications.entries) {
+          final key = entry.key.trim();
+          if (key.isEmpty || entry.value.trim().isEmpty) continue;
+          const excluded = {
+            'brand',
+            'type',
+            'sub category',
+            'subcategory',
+            'sku',
+            'product group',
+          };
+          if (excluded.contains(key.toLowerCase())) {
+            continue;
+          }
+          names.add(key);
+        }
+      }
+    }
+    final sorted = names.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    for (final name in sorted) {
+      _specificationButtonKeys.putIfAbsent(name, () => GlobalKey());
+    }
+    return sorted;
+  }
+
+  List<String> _specificationValues(
+    PipesFittingCatalog catalog,
+    String attribute,
+  ) {
+    final values = <String>{};
+    for (final group in _groupsForSection(catalog, _selectedType, _subCategory)) {
+      for (final product in group.products) {
+        final value = product.specifications.entries
+            .where((entry) => entry.key.toLowerCase() == attribute.toLowerCase())
+            .map((entry) => entry.value.trim())
+            .firstOrNull;
+        if (value != null && value.isNotEmpty) values.add(value);
+      }
+    }
+    return values.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  }
+
+  void _toggleSpecificationMenu(
+    PipesFittingCatalog catalog,
+    String attribute,
+  ) {
+    if (_specificationOverlay != null && _openSpecification == attribute) {
+      _closeSpecificationMenu();
+      return;
+    }
+    _closeAllMenus();
+    _openSpecification = attribute;
+    final buttonKey = _specificationButtonKeys.putIfAbsent(
+      attribute,
+      () => GlobalKey(),
+    );
+    _showDropdown(
+      buttonKey: buttonKey,
+      setOverlay: (entry) => _specificationOverlay = entry,
+      closeThis: _closeSpecificationMenu,
+      menuWidth: 220,
+      buildMenu: () => _SpecificationDropdownMenu(
+        attribute: attribute,
+        values: _specificationValues(catalog, attribute),
+        selectedValue: _selectedSpecifications[attribute],
+        onSelected: (value) {
+          setState(() {
+            if (value == null) {
+              _selectedSpecifications.remove(attribute);
+            } else {
+              _selectedSpecifications[attribute] = value;
+            }
+          });
+          _closeSpecificationMenu();
+        },
+      ),
+    );
   }
 
   void _showDropdown({
@@ -1095,10 +1253,12 @@ class _PipesFittingCategoryScreenState
   }
 
   Widget _buildBody(BuildContext context) {
+    final catalogController = context.watch<CatalogController>();
+    final catalog = _activeCatalog(catalogController);
     return Column(
       children: [
         _CategoryHeader(
-          screenTitle: _screenTitle,
+          screenTitle: _screenTitle(catalogController),
           sort: _sort,
           selectedSize: _size,
           selectedBrand: _selectedBrand,
@@ -1107,6 +1267,14 @@ class _PipesFittingCategoryScreenState
           sizeButtonKey: _sizeButtonKey,
           brandButtonKey: _brandButtonKey,
           classButtonKey: _classButtonKey,
+          specificationFilters: _isDynamicCategory
+              ? (catalog == null
+                    ? const <String>[]
+                    : _specificationNames(catalog))
+              : const [],
+          dynamicCategory: _isDynamicCategory,
+          selectedSpecifications: _selectedSpecifications,
+          specificationButtonKeys: _specificationButtonKeys,
           onBack: () => Navigator.of(context).maybePop(),
           onSearch: () => Navigator.of(
             context,
@@ -1115,6 +1283,9 @@ class _PipesFittingCategoryScreenState
           onSizeTap: _toggleSizeMenu,
           onBrandTap: _toggleBrandMenu,
           onClassTap: _toggleClassMenu,
+          onSpecificationTap: (attribute) {
+            if (catalog != null) _toggleSpecificationMenu(catalog, attribute);
+          },
         ),
         Expanded(child: _buildCatalogContent(context)),
       ],
@@ -1126,9 +1297,13 @@ class _PipesFittingCategoryScreenState
     final catalog = _activeCatalog(catalogCtrl);
 
     // Category switched off in the dashboard: no cached products are shown.
-    final moduleCategoryId = widget.module == CategoryModuleKind.electricals
-        ? catalogCtrl.electricalCategoryId
-        : catalogCtrl.pipesCategoryId;
+    final moduleCategoryId = widget.categoryId != null
+        ? (catalogCtrl.categoriesLoaded
+            ? catalogCtrl.categoryById(widget.categoryId!)?.id
+            : widget.categoryId)
+        : (widget.module == CategoryModuleKind.electricals
+            ? catalogCtrl.electricalCategoryId
+            : catalogCtrl.pipesCategoryId);
     if (catalogCtrl.categoriesLoaded && moduleCategoryId == null) {
       return const _CatalogStateMessage(
         icon: Icons.block_rounded,
@@ -1166,6 +1341,46 @@ class _PipesFittingCategoryScreenState
       });
     }
 
+    if (_isDynamicCategory) {
+      if (_selectedType != null &&
+          catalog.typeByName(_selectedType!) == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() {
+            _selectedType = null;
+            _subCategory = null;
+            _selectedSpecifications.clear();
+          });
+        });
+      } else if (_subCategory != null &&
+          !_subCategoryItems(catalog, _selectedType).any((item) =>
+              item.name.toLowerCase() == _subCategory!.toLowerCase())) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() {
+            _subCategory = null;
+            _selectedSpecifications.clear();
+          });
+        });
+      }
+
+      final staleSpecifications = _selectedSpecifications.entries
+          .where((entry) =>
+              !_specificationValues(catalog, entry.key).contains(entry.value))
+          .map((entry) => entry.key)
+          .toList();
+      if (staleSpecifications.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() {
+            for (final key in staleSpecifications) {
+              _selectedSpecifications.remove(key);
+            }
+          });
+        });
+      }
+    }
+
     final groups = _filteredGroups(catalog);
     final sectionGroups = _groupsForSection(
       catalog,
@@ -1199,6 +1414,7 @@ class _PipesFittingCategoryScreenState
               onSectionSelected: (typeName) => setState(() {
                 _selectedType = typeName;
                 _subCategory = null;
+                _selectedSpecifications.clear();
                 final classes = _classNamesForCatalog(catalog, typeName);
                 if (_class != null &&
                     !classes.any(
@@ -1216,6 +1432,7 @@ class _PipesFittingCategoryScreenState
               }),
               onSubCategorySelected: (name) => setState(() {
                 _subCategory = name;
+                _selectedSpecifications.clear();
                 final sizes = _sizeNamesForCatalog(catalog);
                 if (_size != null &&
                     !sizes.any(
@@ -1265,6 +1482,7 @@ class _PipesFittingCategoryScreenState
                                   catalogSectionGroups: sectionGroups,
                                   pipeType: _selectedType,
                                   catalogModule: widget.module,
+                                  dynamicCategory: _isDynamicCategory,
                                 );
                               },
                             ),
@@ -1301,12 +1519,17 @@ class _CategoryHeader extends StatelessWidget {
     required this.sizeButtonKey,
     required this.brandButtonKey,
     required this.classButtonKey,
+    this.dynamicCategory = false,
+    this.specificationFilters = const [],
+    this.selectedSpecifications = const {},
+    this.specificationButtonKeys = const {},
     required this.onBack,
     required this.onSearch,
     required this.onSortTap,
     required this.onSizeTap,
     required this.onBrandTap,
     required this.onClassTap,
+    required this.onSpecificationTap,
   });
 
   final String screenTitle;
@@ -1318,12 +1541,17 @@ class _CategoryHeader extends StatelessWidget {
   final Key sizeButtonKey;
   final Key brandButtonKey;
   final Key classButtonKey;
+  final bool dynamicCategory;
+  final List<String> specificationFilters;
+  final Map<String, String> selectedSpecifications;
+  final Map<String, GlobalKey> specificationButtonKeys;
   final VoidCallback onBack;
   final VoidCallback onSearch;
   final VoidCallback onSortTap;
   final VoidCallback onSizeTap;
   final VoidCallback onBrandTap;
   final VoidCallback onClassTap;
+  final ValueChanged<String> onSpecificationTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1370,50 +1598,85 @@ class _CategoryHeader extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppSpacing.space3),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: _FilterDropdownButton(
-                      key: sortButtonKey,
-                      label: sort == PipeModuleSort.all
-                          ? 'Sort By'
-                          : _SortDropdownMenu._options
+              if (!dynamicCategory)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: _FilterDropdownButton(
+                        key: sortButtonKey,
+                        label: sort == PipeModuleSort.all
+                            ? 'Sort By'
+                            : _SortDropdownMenu._options
+                                  .firstWhere((option) => option.$1 == sort)
+                                  .$2,
+                        active: sort != PipeModuleSort.all,
+                        onTap: onSortTap,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.space2),
+                    Expanded(
+                      child: _FilterDropdownButton(
+                        key: sizeButtonKey,
+                        label: selectedSize ?? 'Size',
+                        active: selectedSize != null,
+                        onTap: onSizeTap,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.space2),
+                    Expanded(
+                      child: _FilterDropdownButton(
+                        key: brandButtonKey,
+                        label: selectedBrand ?? 'Brand',
+                        active: selectedBrand != null,
+                        onTap: onBrandTap,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.space2),
+                    Expanded(
+                      child: _FilterDropdownButton(
+                        key: classButtonKey,
+                        label: selectedClass ?? 'Class',
+                        active: selectedClass != null,
+                        onTap: onClassTap,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _FilterDropdownButton(
+                        key: sortButtonKey,
+                        label: sort == PipeModuleSort.all
+                            ? 'Sort By'
+                            : _SortDropdownMenu._options
                                 .firstWhere((option) => option.$1 == sort)
                                 .$2,
-                      active: sort != PipeModuleSort.all,
-                      onTap: onSortTap,
-                    ),
+                        active: sort != PipeModuleSort.all,
+                        onTap: onSortTap,
+                      ),
+                      const SizedBox(width: AppSpacing.space2),
+                      _FilterDropdownButton(
+                        key: brandButtonKey,
+                        label: selectedBrand ?? 'Brand',
+                        active: selectedBrand != null,
+                        onTap: onBrandTap,
+                      ),
+                      for (final attribute in specificationFilters) ...[
+                        const SizedBox(width: AppSpacing.space2),
+                        _FilterDropdownButton(
+                          key: specificationButtonKeys[attribute],
+                          label: selectedSpecifications[attribute] ?? attribute,
+                          active: selectedSpecifications.containsKey(attribute),
+                          onTap: () => onSpecificationTap(attribute),
+                        ),
+                      ],
+                    ],
                   ),
-                  const SizedBox(width: AppSpacing.space2),
-                  Expanded(
-                    child: _FilterDropdownButton(
-                      key: sizeButtonKey,
-                      label: selectedSize ?? 'Size',
-                      active: selectedSize != null,
-                      onTap: onSizeTap,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.space2),
-                  Expanded(
-                    child: _FilterDropdownButton(
-                      key: brandButtonKey,
-                      label: selectedBrand ?? 'Brand',
-                      active: selectedBrand != null,
-                      onTap: onBrandTap,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.space2),
-                  Expanded(
-                    child: _FilterDropdownButton(
-                      key: classButtonKey,
-                      label: selectedClass ?? 'Class',
-                      active: selectedClass != null,
-                      onTap: onClassTap,
-                    ),
-                  ),
-                ],
-              ),
+                ),
             ],
           ),
         ),
@@ -1670,6 +1933,54 @@ class _ClassDropdownMenuState extends State<_ClassDropdownMenu> {
                       name,
                     )),
             onTap: () => widget.onSelected(name),
+          ),
+      ],
+    );
+  }
+}
+
+class _SpecificationDropdownMenu extends StatefulWidget {
+  const _SpecificationDropdownMenu({
+    required this.attribute,
+    required this.values,
+    required this.selectedValue,
+    required this.onSelected,
+  });
+
+  final String attribute;
+  final List<String> values;
+  final String? selectedValue;
+  final ValueChanged<String?> onSelected;
+
+  @override
+  State<_SpecificationDropdownMenu> createState() =>
+      _SpecificationDropdownMenuState();
+}
+
+class _SpecificationDropdownMenuState
+    extends State<_SpecificationDropdownMenu> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final values = widget.values.where(
+      (value) => value.toLowerCase().contains(_query.toLowerCase()),
+    );
+    return _DropdownMenuChrome(
+      searchHint: 'Search ${widget.attribute.toLowerCase()}...',
+      onQueryChanged: (value) => setState(() => _query = value),
+      children: [
+        if (_query.isEmpty)
+          _DropdownTile(
+            label: 'All ${widget.attribute}',
+            selected: widget.selectedValue == null,
+            onTap: () => widget.onSelected(null),
+          ),
+        for (final value in values)
+          _DropdownTile(
+            label: value,
+            selected: widget.selectedValue == value,
+            onTap: () => widget.onSelected(value),
           ),
       ],
     );
@@ -2306,16 +2617,28 @@ class _CategoryProductCard extends StatelessWidget {
     required this.catalogSectionGroups,
     required this.pipeType,
     required this.catalogModule,
+    this.dynamicCategory = false,
   });
 
   final _CategoryProductGroup group;
   final List<_CategoryProductGroup> catalogSectionGroups;
   final String? pipeType;
   final CategoryModuleKind catalogModule;
+  final bool dynamicCategory;
 
   void _openConfigurator(BuildContext context) {
     if (group.products.isEmpty) return;
     final anchor = group.products.first;
+    if (dynamicCategory) {
+      Navigator.of(context).pushNamed(
+        AppRoutes.productDetail,
+        arguments: ProductDetailArgs(
+          productId: anchor.productCode ?? anchor.id ?? '',
+          variantId: anchor.id,
+        ),
+      );
+      return;
+    }
     final lineGroups = splitGroupByProductClass(group);
     final initialGroup = lineGroups.firstWhere(
       (g) => g.products.contains(anchor),

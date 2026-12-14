@@ -18,7 +18,6 @@ import '../../features/checkout/presentation/screens/add_address_screen.dart';
 import '../../features/checkout/presentation/screens/order_confirmation_screen.dart';
 import '../../features/checkout/presentation/screens/payment_screen.dart';
 import '../../features/checkout/presentation/screens/select_address_screen.dart';
-import '../../features/catalog/presentation/screens/category_browse_screen.dart';
 import '../../features/catalog/presentation/screens/material_calculator_screen.dart';
 import '../../features/catalog/presentation/screens/offers_screen.dart';
 import '../../features/catalog/presentation/screens/pipes_fitting_category_screen.dart';
@@ -110,22 +109,24 @@ abstract final class AppRouter {
         final categoryId = args?.categoryId ?? '';
         final categoryName = args?.categoryName ?? '';
         final isElectricalCategory =
-            categoryId.toLowerCase().contains('electrical') ||
-            categoryId.toLowerCase().contains('electric') ||
-            categoryName.toLowerCase().contains('electrical') ||
-            categoryName.toLowerCase().contains('electric');
+            CatalogApiMapper.isElectricalModuleCategory(categoryName) ||
+                CatalogApiMapper.isElectricalModuleCategory(categoryId);
         if (isElectricalCategory) {
           return _slide(const ElectricalsCategoryScreen(), settings);
         }
-        final isPipesCategory = categoryId == 'pipes' ||
-            CatalogApiMapper.isPipesCategory(categoryName) ||
-            (categoryName.isEmpty &&
-                RegExp(r'^[0-9a-f-]{36}$', caseSensitive: false)
-                    .hasMatch(categoryId));
+        final isPipesCategory = categoryId.toLowerCase() == 'pipes' ||
+            CatalogApiMapper.isPipesModuleCategory(categoryName) ||
+            CatalogApiMapper.isPipesModuleCategory(categoryId);
         if (isPipesCategory) {
           return _slide(const PipesFittingCategoryScreen(), settings);
         }
-        return _slide(CategoryBrowseScreen(categoryId: categoryId), settings);
+        return _slide(
+          PipesFittingCategoryScreen(
+            categoryId: categoryId,
+            categoryName: categoryName.isEmpty ? null : categoryName,
+          ),
+          settings,
+        );
       case AppRoutes.productList:
         final args = settings.arguments as ProductListArgs?;
         return _slide(

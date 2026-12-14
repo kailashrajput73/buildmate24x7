@@ -100,7 +100,10 @@ class CatalogRepository {
       final catalog = Map<String, dynamic>.from(
         (merged['catalog'] as Map?)?.cast<String, dynamic>() ?? const {},
       );
-      final typeId = _string(catalog['typeId']);
+      final typeId = _string(catalog['typeId'] ?? merged['typeId']);
+      if (_string(catalog['typeId']).isEmpty && typeId.isNotEmpty) {
+        catalog['typeId'] = typeId;
+      }
       if (_string(catalog['typeName']).isEmpty && types[typeId] != null) {
         catalog['typeName'] = types[typeId];
       }

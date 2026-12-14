@@ -31,6 +31,38 @@ abstract final class CatalogApiMapper {
     return normalized.contains('electr');
   }
 
+  /// The legacy pipes screen is reserved for its original category. Other new
+  /// categories that happen to contain "pipe" use the shared dynamic screen.
+  static bool isPipesModuleCategory(String category) {
+    final normalized = category
+        .toLowerCase()
+        .replaceAll('&', 'and')
+        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return const {
+      'pipe fitting',
+      'pipes fitting',
+      'plumbing pipe fitting',
+      'plumbing pipes fitting',
+      'pipe and fitting',
+      'pipes and fitting',
+      'pipe and fittings',
+      'pipes and fittings',
+      'plumbing pipes and fitting',
+      'plumbing pipes and fittings',
+    }.contains(normalized);
+  }
+
+  /// Keep the existing Electrical module for its base category name only.
+  static bool isElectricalModuleCategory(String category) {
+    final normalized = category
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '')
+        .trim();
+    return normalized == 'electrical' || normalized == 'electricals';
+  }
+
   /// Maps a `GET /api/catalog/categories` CategoryTree DTO.
   static Category categoryFromJson(Map<String, dynamic> json) {
     final name = json['name']?.toString().trim() ?? '';
@@ -276,6 +308,14 @@ abstract final class CatalogApiMapper {
       stock: item.stock,
       unit: item.unit,
       productClass: resolveClass(item),
+      specifications: {
+        ...item.specs,
+        if (_sizeLabel(item) != null) 'Size': _sizeLabel(item)!,
+        if (item.length != null && item.length!.trim().isNotEmpty)
+          'Length': item.length!.trim(),
+        if (item.productClass != null && item.productClass!.trim().isNotEmpty)
+          'Class': item.productClass!.trim(),
+      },
     );
   }
 

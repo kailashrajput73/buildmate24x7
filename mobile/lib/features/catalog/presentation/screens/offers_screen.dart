@@ -168,7 +168,11 @@ class OfferDetailScreen extends StatelessWidget {
               onPressed: () {
                 Navigator.of(context).pushNamed(
                   AppRoutes.categoryBrowse,
-                  arguments: CategoryBrowseArgs(categoryId: categoryId),
+                  arguments: CategoryBrowseArgs(
+                    categoryId: categoryId,
+                    categoryName:
+                        context.read<CatalogController>().categoryById(categoryId)?.name,
+                  ),
                 );
               },
               child: const Text('Browse category'),
