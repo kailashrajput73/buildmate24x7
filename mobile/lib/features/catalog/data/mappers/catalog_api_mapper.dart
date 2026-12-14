@@ -311,13 +311,14 @@ abstract final class CatalogApiMapper {
       sku: item.productCode ?? item.id,
       brandId: brandId,
       brandName: brandName,
-      categoryId: categoryId.isNotEmpty
-          ? categoryId
-          : (item.subcategoryId ?? _subCategoryIdForType(typeName)),
+      categoryId: categoryId.isNotEmpty ? categoryId : (item.categoryId ?? ''),
       categoryName: item.category.trim().isNotEmpty
           ? item.category.trim()
           : pipesCategoryName,
-      subCategoryId: item.subcategoryId ?? _subCategoryIdForType(typeName),
+      subCategoryId: item.subcategoryId ??
+          (isPipesCategory(item.category)
+              ? _subCategoryIdForType(typeName)
+              : ''),
       subCategoryName: subCategoryName,
       description: productGroup ?? displayName,
       price: selling,
@@ -332,13 +333,18 @@ abstract final class CatalogApiMapper {
         if (sizeLabel != null && sizeLabel.isNotEmpty) 'Size': sizeLabel,
         if (item.length != null) 'Length': item.length!,
         if (productGroup != null) 'Product Group': productGroup,
-        'Type': typeName,
-        'Class': className,
+        if (item.type?.trim().isNotEmpty ?? false) 'Type': item.type!.trim(),
+        if (item.productClass?.trim().isNotEmpty ?? false)
+          'Class': item.productClass!.trim(),
       },
       imageAsset: '',
       imageUrl: _validImageUrl(item.imageUrl),
-      specSummary: className,
-      pipeType: typeName,
+      specSummary: item.productClass?.trim().isNotEmpty == true
+          ? item.productClass!.trim()
+          : (item.type?.trim().isNotEmpty == true
+              ? item.type!.trim()
+              : brandName),
+      pipeType: isPipesCategory(item.category) ? typeName : null,
       mrp: mrp,
       discountRate: discountRate,
     );
@@ -360,7 +366,9 @@ abstract final class CatalogApiMapper {
 
   static String resolveSubCategory(ApiCatalogProduct item) {
     final sub = item.subcategory?.trim();
-    if (sub == null || sub.isEmpty) return 'Pipe';
+    if (sub == null || sub.isEmpty) {
+      return isPipesCategory(item.category) ? 'Pipe' : 'Other';
+    }
     if (sub.toLowerCase() == 'pipes') return 'Pipe';
     // Title-case singular/plural labels from API.
     if (sub.toLowerCase() == 'pipe') return 'Pipe';

@@ -48,27 +48,19 @@ class CatalogRepository {
     };
   }
 
-  /// Type image URLs by Type ID from `/api/catalog/types` (empty while the API
-  /// has no Type image field — the app then shows a neutral placeholder).
+  /// Type image URLs by Type ID from `/api/catalog/types`.
   final Map<String, String> _typeImagesById = {};
 
-  /// Loads live products for the two on-device catalogue modules. The search
-  /// endpoint is paginated; category-items supplies the sub-category IDs and
-  /// specification map needed by the existing filters and product cards.
+  /// Loads products from every active category. Category names are data, so
+  /// adding a category in the dashboard must not require an app release.
   Future<List<ApiCatalogProduct>> fetchCatalogSkus({
     List<Category> categories = const [],
   }) async {
     final sourceCategories = categories.isEmpty
         ? await fetchCategories()
         : categories;
-    final relevant = sourceCategories
-        .where((category) =>
-            CatalogApiMapper.isPipesCategory(category.name) ||
-            CatalogApiMapper.isElectricalCategory(category.name))
-        .toList();
-
     final results = await Future.wait(
-      relevant.map(_fetchCategoryProducts),
+      sourceCategories.map(_fetchCategoryProducts),
     );
     final byId = <String, ApiCatalogProduct>{};
     for (final products in results) {
@@ -79,29 +71,28 @@ class CatalogRepository {
     return byId.values.toList();
   }
 
+  /// Same public detail contract used by the storefront, including dynamic
+  /// `variantAxes`, specs, images, pricing and category-specific catalog data.
+  Future<Map<String, dynamic>> fetchProductDetail(String productId) async {
+    final response = await _apiClient.getJson('/catalog/products/$productId');
+    if (response is Map) return Map<String, dynamic>.from(response);
+    throw ApiException('Expected a product detail object from the catalogue API');
+  }
+
   Future<List<ApiCatalogProduct>> _fetchCategoryProducts(
     Category category,
   ) async {
     final categoryId = category.id;
     final responses = await Future.wait([
-      _fetchProductCards(categoryId),
       _fetchCategoryItems(categoryId),
       fetchProductTypes(categoryId: categoryId),
     ]);
 
-    final cards = responses[0] as Map<String, Map<String, dynamic>>;
-    final details = responses[1] as List<Map<String, dynamic>>;
-    final types = responses[2] as Map<String, String>;
-    final detailById = <String, Map<String, dynamic>>{
-      for (final detail in details)
-        if (_string(detail['id']).isNotEmpty) _string(detail['id']): detail,
-    };
-    final ids = {...cards.keys, ...detailById.keys};
+    final details = responses[0] as List<Map<String, dynamic>>;
+    final types = responses[1] as Map<String, String>;
 
-    return ids.map((id) {
-      final card = cards[id] ?? const <String, dynamic>{};
-      final detail = detailById[id] ?? const <String, dynamic>{};
-      final merged = <String, dynamic>{...card, ...detail};
+    return details.map((detail) {
+      final merged = Map<String, dynamic>.from(detail);
       merged.putIfAbsent('categoryId', () => int.tryParse(categoryId));
       merged.putIfAbsent('categoryName', () => category.name);
       merged.putIfAbsent('category', () => category.name);
@@ -121,37 +112,6 @@ class CatalogRepository {
 
       return ApiCatalogProduct.fromJson(merged);
     }).toList();
-  }
-
-  Future<Map<String, Map<String, dynamic>>> _fetchProductCards(
-    String categoryId,
-  ) async {
-    const pageSize = 200; // ASP.NET PageRequest accepts at most 200.
-    var page = 1;
-    var total = 0;
-    final products = <String, Map<String, dynamic>>{};
-
-    do {
-      final response = await _apiClient.getJson(
-        '/catalog/products',
-        queryParameters: {
-          'categoryId': categoryId,
-          'page': '$page',
-          'pageSize': '$pageSize',
-        },
-      );
-      final rows = _asList(response);
-      final responseMap = _asMap(response);
-      total = _int(responseMap?['total']) ?? rows.length;
-      for (final row in rows) {
-        final id = _string(row['id']);
-        if (id.isNotEmpty) products[id] = row;
-      }
-      if (rows.isEmpty || rows.length < pageSize) break;
-      page++;
-    } while ((page - 1) * pageSize < total);
-
-    return products;
   }
 
   /// Product search on the server — the same search the website uses

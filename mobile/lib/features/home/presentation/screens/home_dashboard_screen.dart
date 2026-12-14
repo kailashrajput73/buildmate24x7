@@ -46,7 +46,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       final catalog = context.read<CatalogController>();
       catalog.refreshHomeCatalog(
         showLoading:
-            catalog.homeCategories.isEmpty && catalog.pipeVariants.isEmpty,
+            catalog.homeCategories.isEmpty && !catalog.hasCatalogData,
       );
     });
   }

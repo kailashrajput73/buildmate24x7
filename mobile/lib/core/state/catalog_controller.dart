@@ -11,9 +11,9 @@ import '../../features/catalog/domain/models/category_module_kind.dart';
 import '../../features/catalog/domain/models/pipes_fitting_catalog_models.dart';
 import '../network/api_config.dart';
 
-/// API-backed catalog state with polling for live Pipes & Fitting data.
-///
-/// Also powers Home categories / featured / popular from the same backend.
+/// API-backed catalog state with polling for every active catalog category.
+/// Also powers Home categories, featured/popular products, category filters,
+/// and the specialised Pipes & Fitting / Electrical screens.
 class CatalogController extends ChangeNotifier {
   CatalogController({CatalogRepository? repository})
       : _repository = repository ?? CatalogRepository();
@@ -45,13 +45,16 @@ class CatalogController extends ChangeNotifier {
   String? get error => _error;
   bool get isUsingApi => _useApi;
   bool get isPolling => _isPolling;
+  bool get hasCatalogData => _apiVariants.isNotEmpty;
 
   /// Changes when API catalog content changes — use to reset UI filters.
   String get pipeCatalogFingerprint => _apiSyncToken;
 
   List<ProductVariant> get pipeVariants {
-    if (_useApi && _apiVariants.isNotEmpty) return _apiVariants;
-    return const [];
+    if (!_useApi) return const [];
+    return _apiVariants
+        .where((v) => CatalogApiMapper.isPipesCategory(v.categoryName))
+        .toList();
   }
 
   /// Live categories for Home / category grids.
@@ -127,6 +130,9 @@ class CatalogController extends ChangeNotifier {
   /// category …). Returns the matching product IDs, most relevant first.
   Future<List<String>> searchProductIds(String query) =>
       _repository.searchProductIds(query);
+
+  Future<Map<String, dynamic>> fetchProductDetail(String productId) =>
+      _repository.fetchProductDetail(productId);
 
   /// The loaded products for [ids], in that order (products the app can open).
   List<ProductVariant> variantsByIds(List<String> ids) {
@@ -206,6 +212,9 @@ class CatalogController extends ChangeNotifier {
   List<ProductVariant> variantsForCategory(String categoryId) =>
       _apiVariants.where((v) => v.categoryId == categoryId).toList();
 
+  List<ProductVariant> variantsForSubCategory(String subCategoryId) =>
+      _apiVariants.where((v) => v.subCategoryId == subCategoryId).toList();
+
   CatalogProduct? productById(String id) {
     final direct = variantById(id);
     if (direct != null) return CatalogApiMapper.productFromVariant(direct);
@@ -267,6 +276,7 @@ class CatalogController extends ChangeNotifier {
     String? brandId,
     String? size,
     String? material,
+    Map<String, String> attributes = const {},
     ProductSort sort = ProductSort.popularity,
   }) {
     var list = List<CatalogProduct>.from(source);
@@ -286,6 +296,17 @@ class CatalogController extends ChangeNotifier {
       list = list.where((p) {
         final m = (p.specifications['Material'] ?? '').toLowerCase();
         return m.contains(needle);
+      }).toList();
+    }
+    for (final entry in attributes.entries) {
+      final expected = entry.value.trim().toLowerCase();
+      if (expected.isEmpty) continue;
+      list = list.where((product) {
+        final actual = product.specifications.entries
+            .where((spec) => spec.key.toLowerCase() == entry.key.toLowerCase())
+            .map((spec) => spec.value.trim().toLowerCase())
+            .firstOrNull;
+        return actual == expected;
       }).toList();
     }
     if (brandId != null && brandId.isNotEmpty) {
@@ -339,6 +360,23 @@ class CatalogController extends ChangeNotifier {
     }
     final sorted = values.toList()..sort();
     return sorted;
+  }
+
+  /// Attribute labels available for this category from the API payloads.
+  /// Labels are data-driven, so newly populated product fields are filterable
+  /// without adding another app-specific field constant.
+  List<String> attributeNamesForCategory(String categoryId) {
+    const excluded = {'sku', 'product group', 'variant', 'brand'};
+    final names = <String>{};
+    for (final variant in variantsForCategory(categoryId)) {
+      for (final entry in variant.specifications.entries) {
+        final name = entry.key.trim();
+        if (name.isNotEmpty && !excluded.contains(name.toLowerCase())) {
+          names.add(name);
+        }
+      }
+    }
+    return names.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   }
 
   List<CatalogProduct> compatibleProductsFor(
@@ -550,11 +588,18 @@ class CatalogController extends ChangeNotifier {
     return true;
   }
 
-  /// Clears the Pipes / Electricals trees and their products when the server no
-  /// longer lists that category (switched off in the dashboard), so no cached
-  /// copy keeps showing it.
+  /// Removes products from categories no longer active on the server and clears
+  /// the specialised module trees when their category is switched off.
   void _dropInactiveCatalogs() {
     var dropped = false;
+    final activeCategoryIds = _categories.map((category) => category.id).toSet();
+    final activeVariants = _apiVariants
+        .where((variant) => activeCategoryIds.contains(variant.categoryId))
+        .toList();
+    if (activeVariants.length != _apiVariants.length) {
+      _apiVariants = activeVariants;
+      dropped = true;
+    }
     if (_pipesCategoryId() == null && _pipesFittingCatalog != null) {
       _pipesFittingCatalog = null;
       _apiVariants = _apiVariants
@@ -588,8 +633,11 @@ class CatalogController extends ChangeNotifier {
       _categories = categories;
     }
 
-    final pipeItems = CatalogApiMapper.filterPipeItems(items);
-    final electricalItems = CatalogApiMapper.filterElectricalItems(items);
+    final activeItems = items
+        .where((item) => item.isActive && item.id.isNotEmpty)
+        .toList();
+    final pipeItems = CatalogApiMapper.filterPipeItems(activeItems);
+    final electricalItems = CatalogApiMapper.filterElectricalItems(activeItems);
 
     final pipesCategoryId = _pipesCategoryId() ?? '';
     final electricalCategoryId = _electricalCategoryId() ?? '';
@@ -639,7 +687,15 @@ class CatalogController extends ChangeNotifier {
           .toList();
     }
 
-    final nextVariants = [...pipeVariants, ...electricalVariants];
+    final otherVariants = CatalogApiMapper.toVariants(
+      activeItems
+          .where((item) =>
+              !CatalogApiMapper.isPipesCategory(item.category) &&
+              !CatalogApiMapper.isElectricalCategory(item.category))
+          .toList(),
+      alreadyFiltered: true,
+    );
+    final nextVariants = [...otherVariants, ...pipeVariants, ...electricalVariants];
 
     if (!authoritative && nextVariants.isEmpty && _apiVariants.isNotEmpty) {
       return false;

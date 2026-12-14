@@ -96,6 +96,36 @@ class ApiCatalogProduct {
       }
     }
 
+    // CatalogFields is extensible at the API boundary. Preserve every
+    // user-facing populated field instead of teaching the app each new
+    // attribute name separately.
+    const hiddenCatalogFields = {
+      'typeid', 'familyid', 'familyimageurl', 'typeimageurl', 'imageurl',
+      'productfamily', 'sizevalue', 'sizeunit',
+      'sizedimension', 'sizenormalized', 'lengthvalue', 'lengthunit',
+      'lengthnormalized', 'boxdiscounttype', 'boxdiscountvalue',
+    };
+    for (final entry in catalog.entries) {
+      final rawKey = entry.key.toString().trim();
+      final value = entry.value?.toString().trim() ?? '';
+      final key = rawKey.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '').toLowerCase();
+      if (rawKey.isEmpty || value.isEmpty || hiddenCatalogFields.contains(key)) {
+        continue;
+      }
+      final label = switch (key) {
+        'typename' => 'Type',
+        'productfamily' => 'Product Family',
+        'packmrp' => 'MRP per Pack',
+        'boxprice' => 'Box Price',
+        'currentrating' => 'Current Rating',
+        _ => rawKey.replaceAllMapped(
+            RegExp(r'([a-z0-9])([A-Z])'),
+            (match) => '${match[1]} ${match[2]}',
+          ).replaceAll('_', ' ').trim(),
+      };
+      specs.putIfAbsent(label, () => value);
+    }
+
     final images = json['imageUrls'];
     final imageUrl = _nullableString(json['imageUrl'] ?? json['image_url']) ??
         (images is List && images.isNotEmpty

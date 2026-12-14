@@ -13,6 +13,7 @@ class CatalogFilterState {
     this.brandId,
     this.size,
     this.material,
+    this.attributes = const {},
     this.sort = ProductSort.popularity,
   });
 
@@ -20,6 +21,7 @@ class CatalogFilterState {
   final String? brandId;
   final String? size;
   final String? material;
+  final Map<String, String> attributes;
   final ProductSort sort;
 
   CatalogFilterState copyWith({
@@ -32,12 +34,15 @@ class CatalogFilterState {
     bool clearBrand = false,
     bool clearSize = false,
     bool clearMaterial = false,
+    Map<String, String>? attributes,
+    bool clearAttributes = false,
   }) {
     return CatalogFilterState(
       subCategoryId: clearSubCategory ? null : (subCategoryId ?? this.subCategoryId),
       brandId: clearBrand ? null : (brandId ?? this.brandId),
       size: clearSize ? null : (size ?? this.size),
       material: clearMaterial ? null : (material ?? this.material),
+      attributes: clearAttributes ? const {} : (attributes ?? this.attributes),
       sort: sort ?? this.sort,
     );
   }
@@ -47,6 +52,7 @@ class CatalogFilterState {
       brandId != null ||
       size != null ||
       material != null ||
+      attributes.isNotEmpty ||
       sort != ProductSort.popularity;
 }
 
@@ -114,6 +120,12 @@ class _CatalogFilterSheetState extends State<_CatalogFilterSheet> {
             widget.categoryId!,
             'Material',
           );
+    final dynamicAttributes = widget.categoryId == null
+        ? const <String>[]
+        : catalog.attributeNamesForCategory(widget.categoryId!).where((name) {
+            final key = name.toLowerCase();
+            return key != 'size' && key != 'material';
+          }).toList();
     final media = MediaQuery.of(context);
 
     return SafeArea(
@@ -230,6 +242,34 @@ class _CatalogFilterSheetState extends State<_CatalogFilterSheet> {
                     ),
                     const SizedBox(height: AppSpacing.space4),
                   ],
+                  for (final attribute in dynamicAttributes)
+                    if (catalog.attributeOptionsForCategory(widget.categoryId!, attribute).isNotEmpty) ...[
+                      Text(attribute, style: theme.textTheme.titleSmall),
+                      const SizedBox(height: AppSpacing.space2),
+                      Wrap(
+                        spacing: AppSpacing.space2,
+                        runSpacing: AppSpacing.space2,
+                        children: [
+                          ChoiceChip(
+                            label: const Text('All'),
+                            selected: !_state.attributes.containsKey(attribute),
+                            onSelected: (_) => setState(() {
+                              final next = Map<String, String>.from(_state.attributes)..remove(attribute);
+                              _state = _state.copyWith(attributes: next, clearAttributes: next.isEmpty);
+                            }),
+                          ),
+                          for (final value in catalog.attributeOptionsForCategory(widget.categoryId!, attribute))
+                            ChoiceChip(
+                              label: Text(value),
+                              selected: _state.attributes[attribute] == value,
+                              onSelected: (_) => setState(() => _state = _state.copyWith(
+                                attributes: {..._state.attributes, attribute: value},
+                              )),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.space4),
+                    ],
                   if (widget.brands.isNotEmpty) ...[
                     Text('Brand', style: theme.textTheme.titleSmall),
                     const SizedBox(height: AppSpacing.space2),

@@ -14,6 +14,7 @@ import '../../../../shared/widgets/category_image.dart';
 import '../../../../shared/widgets/delivery_pin_sheet.dart';
 import '../../../../core/state/delivery_controller.dart';
 import '../../data/mappers/catalog_api_mapper.dart';
+import '../../data/models/api_product_detail.dart';
 import '../../domain/models/catalog_models.dart';
 
 class ProductDetailScreen extends StatefulWidget {
@@ -35,6 +36,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   String? _selectedVariantId;
   bool _recorded = false;
   String? _systemSizeFilter;
+  ApiProductDetail? _apiDetail;
+  bool _detailLoading = false;
 
   @override
   void initState() {
@@ -43,10 +46,51 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final catalog = context.read<CatalogController>();
-      if (catalog.pipeVariants.isEmpty) {
+      if (!catalog.hasCatalogData) {
         catalog.refreshHomeCatalog(showLoading: false);
       }
+      _loadInitialDetail(catalog);
     });
+  }
+
+  Future<void> _loadInitialDetail(CatalogController catalog) async {
+    if (widget.initialVariantId != null) {
+      await _loadApiDetail(widget.initialVariantId!);
+      return;
+    }
+    if (!catalog.hasCatalogData) {
+      await catalog.refreshHomeCatalog(showLoading: false);
+    }
+    if (!mounted) return;
+    final matches = catalog.variantsForProduct(widget.productId);
+    final targetId = widget.initialVariantId ??
+        (matches.isNotEmpty ? matches.first.id : null) ??
+        catalog.variantById(widget.productId)?.id;
+    if (targetId != null) await _loadApiDetail(targetId);
+  }
+
+  Future<void> _loadApiDetail(String productId) async {
+    if (int.tryParse(productId) == null) return;
+    setState(() => _detailLoading = true);
+    try {
+      final json = await context.read<CatalogController>().fetchProductDetail(productId);
+      if (!mounted) return;
+      final detail = ApiProductDetail.fromJson(json);
+      setState(() {
+        _apiDetail = detail;
+        _selectedVariantId = detail.id;
+        _qty = 1;
+        _recorded = false;
+        _detailLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _detailLoading = false);
+    }
+  }
+
+  Future<void> _selectApiChoice(String productId) async {
+    if (_apiDetail?.id == productId || _detailLoading) return;
+    await _loadApiDetail(productId);
   }
 
   List<ProductVariant> _resolveVariants(CatalogController catalog) {
@@ -190,14 +234,17 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   Widget build(BuildContext context) {
     final catalog = context.watch<CatalogController>();
     final variants = _resolveVariants(catalog);
-    final product = _resolveProduct(catalog, variants);
+    final apiVariant = _apiDetail?.toVariant();
+    final product = apiVariant == null
+        ? _resolveProduct(catalog, variants)
+        : CatalogApiMapper.productFromVariant(apiVariant);
 
-    if (product == null || variants.isEmpty) {
+    if (product == null || (variants.isEmpty && apiVariant == null)) {
       return Scaffold(
         appBar: AppBar(title: const Text('Product')),
         body: Center(
           child: Text(
-            catalog.isLoading || catalog.isHomeLoading
+            _detailLoading || catalog.isLoading || catalog.isHomeLoading
                 ? 'Loading product…'
                 : 'Product not found',
           ),
@@ -205,7 +252,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       );
     }
 
-    final selected = _selectedFrom(variants);
+    final selected = apiVariant ?? _selectedFrom(variants);
     if (selected != null) _recordView(selected);
     final theme = Theme.of(context);
     final wishlist = context.watch<WishlistController>();
@@ -275,9 +322,36 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             Text(product.specSummary, style: theme.textTheme.bodyMedium),
           ],
           const SizedBox(height: AppSpacing.space4),
-          Text('Select brand', style: theme.textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.space2),
-          ...variants.map((v) {
+          if (_apiDetail != null) ...[
+            for (final axis in _apiDetail!.variantAxes) ...[
+              Text(axis.name, style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.space2),
+              Wrap(
+                spacing: AppSpacing.space2,
+                runSpacing: AppSpacing.space2,
+                children: [
+                  for (final choice in axis.choices)
+                    ChoiceChip(
+                      label: Text(
+                        choice.inStock
+                            ? choice.value
+                            : '${choice.value} · Out of stock',
+                      ),
+                      selected: choice.selected,
+                      onSelected: (_) => _selectApiChoice(choice.productId),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.space3),
+            ],
+            if (_detailLoading) const LinearProgressIndicator(),
+          ],
+          if (_apiDetail == null ||
+              !_apiDetail!.variantAxes
+                  .any((axis) => axis.name.toLowerCase() == 'brand')) ...[
+            Text('Select brand', style: theme.textTheme.titleMedium),
+            const SizedBox(height: AppSpacing.space2),
+            ...variants.map((v) {
             final isSelected = selected?.id == v.id;
             return Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.space2),
@@ -341,7 +415,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 ),
               ),
             );
-          }),
+            }),
+          ],
           if (selected == null) ...[
             const SizedBox(height: AppSpacing.space3),
             Text(

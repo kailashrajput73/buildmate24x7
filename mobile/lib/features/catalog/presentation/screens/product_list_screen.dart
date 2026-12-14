@@ -40,7 +40,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final catalog = context.read<CatalogController>();
-      if (catalog.pipeVariants.isEmpty) {
+      if (!catalog.hasCatalogData) {
         catalog.refreshHomeCatalog(showLoading: false);
       }
     });
@@ -48,9 +48,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
   List<CatalogProduct> _baseProducts(CatalogController catalog) {
     if (widget.subCategoryId != null) {
-      final variants = catalog.pipeVariants
-          .where((v) => v.subCategoryId == widget.subCategoryId)
-          .toList();
+      final variants = catalog.variantsForSubCategory(widget.subCategoryId!);
       return variants.map(CatalogApiMapper.productFromVariant).toList();
     }
     if (widget.categoryId != null) {
@@ -72,8 +70,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
     final categoryId = widget.categoryId ??
         catalog.pipesCategoryId ??
         (widget.subCategoryId != null
-            ? catalog.pipeVariants
-                .where((v) => v.subCategoryId == widget.subCategoryId)
+            ? catalog.variantsForSubCategory(widget.subCategoryId!)
                 .map((v) => v.categoryId)
                 .firstOrNull
             : null);
@@ -128,6 +125,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
       brandId: _filter.brandId,
       size: _filter.size,
       material: _filter.material,
+      attributes: _filter.attributes,
       sort: _filter.sort,
     );
 

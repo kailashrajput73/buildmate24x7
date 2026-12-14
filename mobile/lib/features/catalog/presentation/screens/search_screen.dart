@@ -42,9 +42,9 @@ class _SearchScreenState extends State<SearchScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final catalog = context.read<CatalogController>();
-      if (catalog.pipeVariants.isEmpty || catalog.homeCategories.isEmpty) {
+      if (!catalog.hasCatalogData || catalog.homeCategories.isEmpty) {
         catalog.refreshHomeCatalog(
-          showLoading: catalog.pipeVariants.isEmpty,
+          showLoading: !catalog.hasCatalogData,
         );
       }
       _search(_query, immediate: true);
