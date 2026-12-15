@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/config.dart';
+import '../../core/theme/app_colors.dart';
 
 /// Shows a server-provided brand logo or remains blank.
 class BrandLogo extends StatelessWidget {
