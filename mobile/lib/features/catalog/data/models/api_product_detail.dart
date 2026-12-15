@@ -71,6 +71,27 @@ class ApiProductDetail {
         .map((axis) => ApiVariantAxis.fromJson(Map<String, dynamic>.from(axis)))
         .where((axis) => axis.choices.isNotEmpty)
         .toList();
+    if (axes.isEmpty) {
+      final variantChoices = (json['variants'] as List? ?? const [])
+          .whereType<Map>()
+          .map((row) {
+            final variant = Map<String, dynamic>.from(row);
+            return ApiVariantChoice(
+              value: _text(variant['label']) ??
+                  _text(variant['code']) ??
+                  _text(variant['id']) ??
+                  '',
+              productId: _text(variant['id']) ?? '',
+              selected: _text(variant['id']) == _text(json['id']),
+              inStock: variant['inStock'] == true,
+            );
+          })
+          .where((choice) => choice.value.isNotEmpty && choice.productId.isNotEmpty)
+          .toList();
+      if (variantChoices.length > 1) {
+        axes.add(ApiVariantAxis(name: 'Size', choices: variantChoices));
+      }
+    }
     final axisNames = axes.map((axis) => axis.name.toLowerCase()).toSet();
     specs.removeWhere((key, _) => axisNames.contains(key.toLowerCase()));
 

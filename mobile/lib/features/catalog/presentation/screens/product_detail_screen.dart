@@ -16,6 +16,7 @@ import '../../../../core/state/delivery_controller.dart';
 import '../../data/mappers/catalog_api_mapper.dart';
 import '../../data/models/api_product_detail.dart';
 import '../../domain/models/catalog_models.dart';
+import '../widgets/pdp_configurator_chips.dart';
 
 class ProductDetailScreen extends StatefulWidget {
   const ProductDetailScreen({
@@ -91,6 +92,111 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   Future<void> _selectApiChoice(String productId) async {
     if (_apiDetail?.id == productId || _detailLoading) return;
     await _loadApiDetail(productId);
+  }
+
+  Widget _buildVariantAxisButtons(
+    ApiVariantAxis axis,
+    ThemeData theme,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.space4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            axis.name,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.space2),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const columns = 4;
+              const gap = AppSpacing.space2;
+              final itemWidth =
+                  (constraints.maxWidth - gap * (columns - 1)) / columns;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final choice in axis.choices)
+                    SizedBox(
+                      width: itemWidth,
+                      child: FilterPillChip(
+                        label: choice.value,
+                        subtitle: choice.inStock ? null : 'Out of stock',
+                        selected: choice.selected,
+                        enabled: !_detailLoading,
+                        expand: true,
+                        onTap: () => _selectApiChoice(choice.productId),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVariantAxisDropdown(
+    ApiVariantAxis axis,
+    ThemeData theme,
+  ) {
+    final selected = axis.choices
+        .where((choice) => choice.selected)
+        .firstOrNull;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.space4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            axis.name,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.space2),
+          DropdownButtonFormField<String>(
+            value: selected?.productId,
+            isExpanded: true,
+            decoration: InputDecoration(
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.space3,
+                vertical: AppSpacing.space3,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: AppRadius.smAll,
+                borderSide: const BorderSide(color: AppColors.outlineVariant),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: AppRadius.smAll,
+                borderSide: const BorderSide(color: AppColors.outlineVariant),
+              ),
+            ),
+            items: [
+              for (final choice in axis.choices)
+                DropdownMenuItem<String>(
+                  value: choice.productId,
+                  child: Text(
+                    choice.inStock ? choice.value : '${choice.value} · Out of stock',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: _detailLoading
+                ? null
+                : (productId) {
+                    if (productId != null) _selectApiChoice(productId);
+                  },
+          ),
+        ],
+      ),
+    );
   }
 
   List<ProductVariant> _resolveVariants(CatalogController catalog) {
@@ -262,6 +368,31 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       product,
       sizeFilter: _systemSizeFilter,
     );
+    final allAxes = _apiDetail?.variantAxes ?? const <ApiVariantAxis>[];
+    final optionAxes = allAxes
+        .where((axis) => axis.name.toLowerCase() != 'brand')
+        .toList()
+      ..sort((a, b) {
+        const order = [
+          'module',
+          'color',
+          'series',
+          'current rating',
+          'class',
+          'size',
+          'length',
+        ];
+        final aIndex = order.indexOf(a.name.toLowerCase());
+        final bIndex = order.indexOf(b.name.toLowerCase());
+        return (aIndex < 0 ? order.length : aIndex).compareTo(
+          bIndex < 0 ? order.length : bIndex,
+        );
+      });
+    final buttonAxes = [
+      ...allAxes.where((axis) => axis.name.toLowerCase() == 'brand'),
+      ...optionAxes.take(3),
+    ];
+    final dropdownAxes = optionAxes.skip(3);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -323,98 +454,79 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           ],
           const SizedBox(height: AppSpacing.space4),
           if (_apiDetail != null) ...[
-            for (final axis in _apiDetail!.variantAxes) ...[
-              Text(axis.name, style: theme.textTheme.titleMedium),
-              const SizedBox(height: AppSpacing.space2),
-              Wrap(
-                spacing: AppSpacing.space2,
-                runSpacing: AppSpacing.space2,
-                children: [
-                  for (final choice in axis.choices)
-                    ChoiceChip(
-                      label: Text(
-                        choice.inStock
-                            ? choice.value
-                            : '${choice.value} · Out of stock',
-                      ),
-                      selected: choice.selected,
-                      onSelected: (_) => _selectApiChoice(choice.productId),
-                    ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.space3),
-            ],
+            for (final axis in buttonAxes)
+              _buildVariantAxisButtons(axis, theme),
+            for (final axis in dropdownAxes)
+              _buildVariantAxisDropdown(axis, theme),
             if (_detailLoading) const LinearProgressIndicator(),
           ],
-          if (_apiDetail == null ||
-              !_apiDetail!.variantAxes
-                  .any((axis) => axis.name.toLowerCase() == 'brand')) ...[
+          if (_apiDetail == null) ...[
             Text('Select brand', style: theme.textTheme.titleMedium),
             const SizedBox(height: AppSpacing.space2),
             ...variants.map((v) {
-            final isSelected = selected?.id == v.id;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.space2),
-              child: Material(
-                color: isSelected
-                    ? AppColors.primaryContainer
-                    : AppColors.surface,
-                borderRadius: AppRadius.lgAll,
-                child: InkWell(
+              final isSelected = selected?.id == v.id;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.space2),
+                child: Material(
+                  color: isSelected
+                      ? AppColors.primaryContainer
+                      : AppColors.surface,
                   borderRadius: AppRadius.lgAll,
-                  onTap: () {
-                    setState(() {
-                      _selectedVariantId = v.id;
-                      _qty = v.minimumOrderQuantity;
-                      _recorded = false;
-                    });
-                    _recordView(v);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.space3),
-                    child: Row(
-                      children: [
-                        Icon(
-                          isSelected
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_off,
-                          color: AppColors.primary,
-                          size: 20,
-                        ),
-                        const SizedBox(width: AppSpacing.space3),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                  child: InkWell(
+                    borderRadius: AppRadius.lgAll,
+                    onTap: () {
+                      setState(() {
+                        _selectedVariantId = v.id;
+                        _qty = v.minimumOrderQuantity;
+                        _recorded = false;
+                      });
+                      _recordView(v);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.space3),
+                      child: Row(
+                        children: [
+                          Icon(
+                            isSelected
+                                ? Icons.radio_button_checked
+                                : Icons.radio_button_off,
+                            color: AppColors.primary,
+                            size: 20,
+                          ),
+                          const SizedBox(width: AppSpacing.space3),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(v.brandName, style: theme.textTheme.titleSmall),
+                                Text(
+                                  v.specSummary,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              Text(v.brandName, style: theme.textTheme.titleSmall),
                               Text(
-                                v.specSummary,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall,
+                                v.priceWithUnit,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
+                              StockStatusChip(inStock: v.inStock),
                             ],
                           ),
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              v.priceWithUnit,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            StockStatusChip(inStock: v.inStock),
-                          ],
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
+              );
             }),
           ],
           if (selected == null) ...[
