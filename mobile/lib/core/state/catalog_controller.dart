@@ -165,6 +165,28 @@ class CatalogController extends ChangeNotifier {
   }
 
   /// Variants for a product id (API productCode or variant id).
+  /// Every loaded variant of [variant]'s product family, all brands: same category, same type and same family name
+  /// (the brand is not part of the family — like the API's family grouping). A product without a family name
+  /// stands alone. Always contains [variant] itself.
+  List<ProductVariant> familyVariantsFor(ProductVariant variant) {
+    String norm(String? v) =>
+        (v ?? '').trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final family = norm(variant.familyName);
+    final members = <ProductVariant>[];
+    if (family.isNotEmpty) {
+      final category = norm(variant.categoryName);
+      final type = norm(variant.pipeType);
+      members.addAll(_apiVariants.where(
+        (v) =>
+            norm(v.familyName) == family &&
+            norm(v.categoryName) == category &&
+            norm(v.pipeType) == type,
+      ));
+    }
+    if (!members.any((v) => v.id == variant.id)) members.insert(0, variant);
+    return members;
+  }
+
   List<ProductVariant> variantsForProduct(String productId) {
     final byProduct =
         _apiVariants.where((v) => v.productId == productId).toList();

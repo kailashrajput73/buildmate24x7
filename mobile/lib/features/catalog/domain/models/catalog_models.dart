@@ -187,6 +187,8 @@ class ProductVariant {
     this.purchasePrice,
     this.discountRate,
     this.imageUrl,
+    this.familyName,
+    this.attributes = const {},
   });
 
   final String id;
@@ -221,6 +223,14 @@ class ProductVariant {
   final double? discountRate;
   /// Remote product image URL from catalog API (empty = use [imageAsset]).
   final String? imageUrl;
+
+  /// The product family this variant belongs to (e.g. "Shower Arm", "PIPE"), shared by every brand of the family;
+  /// null when the catalogue gives none (the product then stands alone).
+  final String? familyName;
+
+  /// The variant's real attribute values, in display order (Class, Size, Length, Color, Module, Series,
+  /// Current Rating). Only attributes the product actually has — nothing is filled in.
+  final Map<String, String> attributes;
 
   /// Display name including brand for cart/quotation lines.
   String get displayName => '$brandName $productName';

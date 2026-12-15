@@ -3477,7 +3477,7 @@ class _PipeConfiguratorScreenState extends State<_PipeConfiguratorScreen> {
                       emptyMessage: 'No sizes available',
                     ),
                     const SizedBox(height: AppSpacing.space4),
-                    _ConfiguratorAddToCartCard(
+                    ConfiguratorAddToCartCard(
                       selectedSizeLabel: _product.size ?? '—',
                       price: _resolvedProductPrice(context),
                       unit: _group.unit,
@@ -3490,129 +3490,6 @@ class _PipeConfiguratorScreenState extends State<_PipeConfiguratorScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ConfiguratorAddToCartCard extends StatelessWidget {
-  const _ConfiguratorAddToCartCard({
-    required this.selectedSizeLabel,
-    required this.price,
-    required this.unit,
-    required this.onAddToCart,
-  });
-
-  final String selectedSizeLabel;
-  final double price;
-  final String unit;
-  final VoidCallback? onAddToCart;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.space3),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppRadius.lgAll,
-        border: Border.all(color: AppColors.divider),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.shadow,
-            blurRadius: 12,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Selected Product Size',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.space1),
-                RichText(
-                  text: TextSpan(
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.onBackground,
-                    ),
-                    children: [
-                      const TextSpan(text: '₹'),
-                      TextSpan(text: price.toStringAsFixed(0)),
-                      TextSpan(
-                        text: '/ $unit',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Text(
-                  selectedSizeLabel,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.space2),
-          Flexible(
-            child: Material(
-              color: onAddToCart == null
-                  ? AppColors.disabledContainer
-                  : AppColors.accentGreenContainer,
-              borderRadius: AppRadius.lgAll,
-              child: InkWell(
-                onTap: onAddToCart,
-                borderRadius: AppRadius.lgAll,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.space3,
-                    vertical: AppSpacing.space3,
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.add_shopping_cart_rounded,
-                          size: 18,
-                          color: onAddToCart == null
-                              ? AppColors.disabled
-                              : AppColors.onAccentGreenContainer,
-                        ),
-                        const SizedBox(width: AppSpacing.space1),
-                        Text(
-                          'Add to Cart',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: onAddToCart == null
-                                ? AppColors.disabled
-                                : AppColors.onAccentGreenContainer,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
