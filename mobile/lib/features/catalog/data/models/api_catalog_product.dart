@@ -32,6 +32,10 @@ class ApiCatalogProduct {
     this.specs = const {},
     this.isActive = true,
     this.updatedAt,
+    this.module,
+    this.color,
+    this.series,
+    this.currentRating,
   });
 
   final String id;
@@ -67,6 +71,12 @@ class ApiCatalogProduct {
   final Map<String, String> specs;
   final bool isActive;
   final String? updatedAt;
+
+  /// Product attributes from the API's `catalog` block (Module, Color, Series, Current rating); null when not set.
+  final String? module;
+  final String? color;
+  final String? series;
+  final String? currentRating;
 
   double get resolvedMrp => mrp ?? standardRate;
 
@@ -206,6 +216,10 @@ class ApiCatalogProduct {
       specs: specs,
       isActive: json['isActive'] != false && json['is_active'] != false,
       updatedAt: _nullableString(json['updatedAt'] ?? json['updated_at']),
+      module: _nullableString(json['module'] ?? catalog['module']),
+      color: _nullableString(json['color'] ?? catalog['color']),
+      series: _nullableString(json['series'] ?? catalog['series']),
+      currentRating: _nullableString(json['currentRating'] ?? catalog['currentRating']),
     );
   }
 
@@ -234,6 +248,10 @@ class ApiCatalogProduct {
         imageUrl ?? '',
         specs.entries.map((e) => '${e.key}:${e.value}').join(','),
         isActive.toString(),
+        module ?? '',
+        color ?? '',
+        series ?? '',
+        currentRating ?? '',
         updatedAt ?? '',
       ].join('|');
 

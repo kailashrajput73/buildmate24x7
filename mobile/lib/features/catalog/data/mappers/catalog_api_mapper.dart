@@ -387,7 +387,45 @@ abstract final class CatalogApiMapper {
       pipeType: isPipesCategory(item.category) ? typeName : null,
       mrp: mrp,
       discountRate: discountRate,
+      familyName: productGroup == null || productGroup.isEmpty ? null : productGroup,
+      attributes: variantAttributes(item, sizeLabel: sizeLabel),
     );
+  }
+
+  /// The product's own attribute values for the product page's option rows, in display order. Only values the
+  /// catalogue really has: no "General" class or other filler (unlike [resolveClass], which feeds the pipe screens).
+  static Map<String, String> variantAttributes(
+    ApiCatalogProduct item, {
+    String? sizeLabel,
+  }) {
+    String? clean(String? v) {
+      final t = v?.trim();
+      return t == null || t.isEmpty ? null : t;
+    }
+
+    final explicitClass = clean(item.productClass);
+    String? schedule;
+    if (explicitClass == null) {
+      for (final candidate in [item.productGroup, item.productName, item.name]) {
+        schedule = PipeScheduleUtil.normalizePipeSchedule(candidate);
+        if (schedule != null) break;
+      }
+    }
+    final rating = clean(item.currentRating);
+    final values = <String, String?>{
+      'Class': explicitClass ?? schedule,
+      'Size': clean(sizeLabel),
+      'Length': clean(item.length),
+      'Color': clean(item.color),
+      'Module': clean(item.module),
+      'Series': clean(item.series),
+      // Stored as volt / watt / amp; shown as Volt / Watt / Amp (no number or unit is added).
+      'Current Rating': rating == null ? null : '${rating[0].toUpperCase()}${rating.substring(1)}',
+    };
+    return {
+      for (final e in values.entries)
+        if (e.value != null) e.key: e.value!,
+    };
   }
 
   static String resolveType(ApiCatalogProduct item) {
