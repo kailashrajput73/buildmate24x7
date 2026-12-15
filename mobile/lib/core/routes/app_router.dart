@@ -13,6 +13,7 @@ import '../../features/auth/presentation/screens/splash_screen.dart';
 import '../../features/catalog/data/mappers/catalog_api_mapper.dart';
 import '../../features/catalog/presentation/screens/brands_screen.dart';
 import '../../features/catalog/presentation/screens/cart_screen.dart';
+import '../../features/catalog/presentation/screens/category_browse_screen.dart';
 import '../../features/catalog/presentation/screens/electricals_category_screen.dart';
 import '../../features/checkout/presentation/screens/add_address_screen.dart';
 import '../../features/checkout/presentation/screens/order_confirmation_screen.dart';
