@@ -9,6 +9,8 @@ import '../network/api_client.dart';
 import '../../features/catalog/domain/models/catalog_models.dart';
 import '../../features/catalog/domain/models/category_module_kind.dart';
 import '../../features/catalog/domain/models/pipes_fitting_catalog_models.dart';
+import '../../features/home/domain/models/home_models.dart'
+    show HomePromoBanner;
 import '../network/api_config.dart';
 
 /// API-backed catalog state with polling for every active catalog category.
@@ -474,9 +476,26 @@ class CatalogController extends ChangeNotifier {
     return byKey.values.map(CatalogApiMapper.productFromVariant).toList();
   }
 
+  List<HomePromoBanner> _homeBanners = const [];
+
+  /// Promotional banners for the Home carousel (from the API home feed).
+  List<HomePromoBanner> get homeBanners => _homeBanners;
+
+  Future<void> _loadHomeBanners() async {
+    try {
+      final banners = await _repository.fetchHomeBanners();
+      if (_disposed) return;
+      _homeBanners = banners;
+      notifyListeners();
+    } catch (_) {
+      // Keep the last banners we had; the rest of Home is unaffected.
+    }
+  }
+
   /// Loads categories + catalog once for Home, then starts polling.
   Future<void> refreshHomeCatalog({bool showLoading = true}) async {
     if (_disposed) return;
+    unawaited(_loadHomeBanners());
     if (showLoading) {
       _isHomeLoading = true;
       notifyListeners();

@@ -688,20 +688,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               ),
             )
           else
-            ...compatible.take(12).map(
-                  (item) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.space2),
-                    child: _CompatibleProductTile(
-                      product: item,
-                      onOpen: () {
-                        Navigator.of(context).pushNamed(
-                          AppRoutes.productDetail,
-                          arguments: ProductDetailArgs(productId: item.id),
-                        );
-                      },
-                    ),
-                  ),
-                ),
+            _CompatibleProductGrid(
+              products: compatible.take(12).toList(),
+              onOpen: (item) {
+                Navigator.of(context).pushNamed(
+                  AppRoutes.productDetail,
+                  arguments: ProductDetailArgs(productId: item.id),
+                );
+              },
+            ),
           const SizedBox(height: AppSpacing.space8),
         ],
       ),
@@ -709,14 +704,89 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 }
 
+/// Grid matching the website's "Related products" section
+/// (storefront ProductView `Related`): 2 columns on phones, 3 columns from
+/// 600 px wide, 8 px gaps. Cards in the same row share one height.
+class _CompatibleProductGrid extends StatelessWidget {
+  const _CompatibleProductGrid({
+    required this.products,
+    required this.onOpen,
+  });
+
+  final List<CatalogProduct> products;
+  final void Function(CatalogProduct product) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 600 ? 3 : 2;
+        const gap = AppSpacing.space2;
+        final cardWidth =
+            (constraints.maxWidth - gap * (columns - 1)) / columns;
+
+        return Column(
+          children: [
+            for (var start = 0; start < products.length; start += columns)
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: start + columns < products.length ? gap : 0,
+                ),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = start; i < start + columns; i++) ...[
+                        if (i > start) const SizedBox(width: gap),
+                        SizedBox(
+                          width: cardWidth,
+                          child: i < products.length
+                              ? _CompatibleProductTile(
+                                  product: products[i],
+                                  imageSize: cardWidth - AppSpacing.space2 * 2 - 2,
+                                  onOpen: () => onOpen(products[i]),
+                                )
+                              : null,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Card styled like the website's `RelatedCard`: 1 px divider border,
+/// 12 px radius, 8 px padding, square contained image, bold price and a
+/// 2-line name. Brand, size and the Add button are kept from the app.
 class _CompatibleProductTile extends StatelessWidget {
   const _CompatibleProductTile({
     required this.product,
+    required this.imageSize,
     required this.onOpen,
   });
 
   final CatalogProduct product;
+  final double imageSize;
   final VoidCallback onOpen;
+
+  Future<void> _add(BuildContext context) async {
+    final variant = await showBrandPicker(context, product: product);
+    if (variant == null || !context.mounted) return;
+    if (!variant.inStock) return;
+    if (!ensureDeliverable(context)) return;
+    context.read<CartController>().addVariant(variant);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${variant.displayName} added to cart'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -724,81 +794,91 @@ class _CompatibleProductTile extends StatelessWidget {
     final catalog = context.watch<CatalogController>();
     final from = catalog.cheapestVariantFor(product.id);
     final brandName = from?.brandName ?? product.subCategoryName;
+    final size = product.specifications['Size'] ?? product.specSummary;
 
     return Material(
       color: AppColors.surface,
-      borderRadius: AppRadius.lgAll,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.mdAll,
+        side: const BorderSide(color: AppColors.divider),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: AppRadius.lgAll,
         onTap: onOpen,
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.space3),
-          child: Row(
+          padding: const EdgeInsets.all(AppSpacing.space2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CategoryImage(
-                imageAsset: product.imageAsset,
-                fallbackIcon: product.icon,
-                fallbackIconColor: AppColors.primary,
-                fallbackBackground: AppColors.surfaceContainer,
-                width: AppSpacing.space12,
-                height: AppSpacing.space12,
-                borderRadius: AppRadius.mdAll,
-                fit: BoxFit.cover,
-              ),
-              const SizedBox(width: AppSpacing.space3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      brandName,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      product.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    Text(
-                      product.specifications['Size'] ?? product.specSummary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    Text(
-                      from?.priceWithUnit ?? product.priceWithUnit,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceContainer,
+                  borderRadius: AppRadius.smAll,
+                ),
+                child: CategoryImage(
+                  imageAsset: product.imageAsset,
+                  imageUrl: product.imageUrl,
+                  fallbackIcon: product.icon,
+                  fallbackIconColor: AppColors.primary,
+                  fallbackBackground: AppColors.surfaceContainer,
+                  width: imageSize,
+                  height: imageSize,
+                  borderRadius: AppRadius.smAll,
+                  fit: BoxFit.contain,
                 ),
               ),
-              OutlinedButton(
-                onPressed: () async {
-                  final variant =
-                      await showBrandPicker(context, product: product);
-                  if (variant == null || !context.mounted) return;
-                  if (!variant.inStock) return;
-                  if (!ensureDeliverable(context)) return;
-                  context.read<CartController>().addVariant(variant);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('${variant.displayName} added to cart'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
-                style: OutlinedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  minimumSize: const Size(0, AppSpacing.space8),
+              const SizedBox(height: AppSpacing.space1),
+              Text(
+                brandName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w700,
                 ),
-                child: const Text('Add'),
+              ),
+              const SizedBox(height: AppSpacing.space1),
+              Text(
+                from?.priceWithUnit ?? product.priceWithUnit,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.space1),
+              Text(
+                product.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                ),
+              ),
+              if (size.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.space1),
+                Text(
+                  size,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppColors.outline,
+                  ),
+                ),
+              ],
+              const Spacer(),
+              const SizedBox(height: AppSpacing.space2),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () => _add(context),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    minimumSize: const Size(0, AppSpacing.space8),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('Add'),
+                ),
               ),
             ],
           ),

@@ -14,6 +14,7 @@ import '../../../catalog/domain/models/catalog_models.dart';
 import '../../../../shared/widgets/delivery_pin_sheet.dart';
 import '../widgets/current_offers_section.dart';
 import '../widgets/featured_products_section.dart';
+import '../widgets/home_banner_carousel.dart';
 import '../widgets/home_app_bar.dart';
 import '../widgets/home_category_card.dart';
 import '../widgets/home_dashboard_categories.dart';
@@ -63,6 +64,30 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         variantId: variant.id,
       ),
     );
+  }
+
+  /// Banner links set in the admin dashboard. Link types this app has no
+  /// screen for (product group, web URL, none) are not tappable.
+  void _openBanner(legacy.HomePromoBanner banner, CatalogController catalog) {
+    final id = banner.linkValue;
+    if (id == null || id.isEmpty) return;
+    switch (banner.linkType) {
+      case 'Product':
+        _open(AppRoutes.productDetail, arguments: ProductDetailArgs(productId: id));
+      case 'Category':
+        final name = catalog.homeCategories
+            .where((c) => c.id == id)
+            .map((c) => c.name)
+            .firstOrNull;
+        _open(
+          AppRoutes.categoryBrowse,
+          arguments: CategoryBrowseArgs(categoryId: id, categoryName: name),
+        );
+      case 'Brand':
+        _open(AppRoutes.brandProducts, arguments: BrandProductsArgs(brandId: id));
+      default:
+        break;
+    }
   }
 
   @override
@@ -165,6 +190,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                         onScan: () => _open(AppRoutes.search),
                       ),
                     ),
+                    if (catalog.homeBanners.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.space4),
+                      HomeBannerCarousel(
+                        banners: catalog.homeBanners,
+                        onTap: (banner) => _openBanner(banner, catalog),
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.space5),
                     Padding(
                       padding: const EdgeInsets.symmetric(
@@ -217,12 +249,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
                     PopularBrandsSection(
                       brands: brands,
                       onViewAll: () => _open(AppRoutes.brands),
-                      onBrandTap: (brand) {
-                        _open(
-                          AppRoutes.brandProducts,
-                          arguments: BrandProductsArgs(brandId: brand.id),
-                        );
-                      },
                     ),
                     const SizedBox(height: AppSpacing.space5),
                     const _SectionDivider(),
