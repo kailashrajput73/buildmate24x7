@@ -46,6 +46,12 @@ class _ProductListScreenState extends State<ProductListScreen> {
     });
   }
 
+  /// Featured Products has no Filter / Sort (same check as [_baseProducts]).
+  bool get _isFeaturedProducts =>
+      widget.subCategoryId == null &&
+      widget.categoryId == null &&
+      widget.title == 'Featured Products';
+
   List<CatalogProduct> _baseProducts(CatalogController catalog) {
     if (widget.subCategoryId != null) {
       final variants = catalog.variantsForSubCategory(widget.subCategoryId!);
@@ -148,13 +154,15 @@ class _ProductListScreenState extends State<ProductListScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openFilters(catalog),
-        icon: const Icon(Icons.tune_rounded),
-        label: Text(
-          _filter.hasActiveFilters ? 'Filter · On' : 'Filter / Sort',
-        ),
-      ),
+      floatingActionButton: _isFeaturedProducts
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _openFilters(catalog),
+              icon: const Icon(Icons.tune_rounded),
+              label: Text(
+                _filter.hasActiveFilters ? 'Filter · On' : 'Filter / Sort',
+              ),
+            ),
       body: catalog.isLoading && products.isEmpty
           ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
           : products.isEmpty

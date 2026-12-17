@@ -60,6 +60,45 @@ class HomeBanner {
   final bool referralStyle;
 }
 
+/// Promotional banner from `GET /api/catalog/home` (`banners`), managed in
+/// the admin dashboard. Same banner data the website receives.
+class HomePromoBanner {
+  const HomePromoBanner({
+    required this.id,
+    required this.title,
+    this.subtitle,
+    required this.imageUrl,
+    this.mobileImageUrl,
+    this.linkType = 'None',
+    this.linkValue,
+  });
+
+  factory HomePromoBanner.fromJson(Map<String, dynamic> json) {
+    String? text(Object? v) {
+      final t = v?.toString().trim();
+      return t == null || t.isEmpty ? null : t;
+    }
+
+    return HomePromoBanner(
+      id: '${json['id'] ?? ''}',
+      title: text(json['title']) ?? '',
+      subtitle: text(json['subtitle']),
+      imageUrl: text(json['imageUrl']) ?? '',
+      mobileImageUrl: text(json['mobileImageUrl']),
+      linkType: text(json['linkType']) ?? 'None',
+      linkValue: text(json['linkValue']),
+    );
+  }
+
+  final String id;
+  final String title;
+  final String? subtitle;
+  final String imageUrl;
+  final String? mobileImageUrl;
+  final String linkType;
+  final String? linkValue;
+}
+
 class QuickAction {
   const QuickAction({
     required this.id,

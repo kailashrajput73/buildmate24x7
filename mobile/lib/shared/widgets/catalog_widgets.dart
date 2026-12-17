@@ -199,32 +199,46 @@ class ProductActionBar extends StatelessWidget {
               size: 20,
             ),
           ),
-          const SizedBox(width: AppSpacing.space1),
-          Expanded(
+          const SizedBox(width: AppSpacing.space2),
+          // Sized to its label (not stretched); can still shrink on narrow
+          // screens instead of overflowing.
+          Flexible(
             child: OutlinedButton(
               onPressed: () => _addToCart(context),
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, AppSpacing.space8),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.space2,
+                  horizontal: AppSpacing.space4,
                 ),
                 visualDensity: VisualDensity.compact,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: const Text('Add to Cart'),
+              child: const Text(
+                'Add to Cart',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
           if (showQuote) ...[
-            const SizedBox(width: AppSpacing.space1),
-            IconButton.filled(
-              tooltip: 'Get Quote',
+            const SizedBox(width: AppSpacing.space2),
+            // Same cart icon the app uses elsewhere (app bars), sized like
+            // the wishlist button in this row. Same action as before.
+            IconButton(
+              tooltip: 'Cart',
               onPressed: () => _getQuote(context),
               style: IconButton.styleFrom(
                 minimumSize: const Size(AppSpacing.space8, AppSpacing.space8),
                 maximumSize: const Size(AppSpacing.space8, AppSpacing.space8),
                 padding: EdgeInsets.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
               ),
-              icon: const Icon(Icons.request_quote_rounded, size: 18),
+              icon: const Icon(
+                Icons.shopping_cart_outlined,
+                color: AppColors.onSurface,
+                size: 20,
+              ),
             ),
           ],
         ],

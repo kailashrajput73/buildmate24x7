@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' hide Category;
 
 import '../../../../core/network/api_client.dart';
+import '../../../home/domain/models/home_models.dart'
+    show HomePromoBanner;
 import '../../domain/models/catalog_models.dart';
 import '../mappers/catalog_api_mapper.dart';
 import '../models/api_catalog_product.dart';
@@ -18,6 +20,16 @@ class CatalogRepository {
     return rows
         .map((row) => CatalogApiMapper.categoryFromJson(row))
         .where((category) => category.id.isNotEmpty && category.name.isNotEmpty)
+        .toList();
+  }
+
+  /// Active app banners from the home feed, in the admin's sort order
+  /// (the API filters by placement, active flag and start/end dates).
+  Future<List<HomePromoBanner>> fetchHomeBanners() async {
+    final feed = _asMap(await _apiClient.getJson('/catalog/home'));
+    return _asList(feed?['banners'])
+        .map(HomePromoBanner.fromJson)
+        .where((banner) => banner.title.isNotEmpty || banner.imageUrl.isNotEmpty)
         .toList();
   }
 
