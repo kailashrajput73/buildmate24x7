@@ -68,7 +68,7 @@ def delete_collection(collection_id:UUID,db:Session=Depends(get_db),user:User=De
 
 @router.get("/trash")
 def list_trash(db:Session=Depends(get_db),user:User=Depends(get_current_user)):
-    assets=db.scalars(select(Asset).where(Asset.deleted_at.is_not(None)).order_by(Asset.deleted_at.desc()).limit(500)).all()
+    assets=db.scalars(select(Asset).where(Asset.deleted_at.is_not(None),Asset.deleted_group_id.is_(None)).order_by(Asset.deleted_at.desc()).limit(500)).all()
     return {"items":[_asset_summary(a) for a in assets],"total":len(assets)}
 
 @router.get("/audit")
@@ -105,6 +105,6 @@ def bulk_download(payload:Membership,db:Session=Depends(get_db),user:User=Depend
 
 @router.post("/assets/{asset_id}/restore",response_model=AssetSummary)
 def restore_asset(asset_id:UUID,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
-    asset=db.scalar(select(Asset).where(Asset.id==asset_id,Asset.deleted_at.is_not(None)))
+    asset=db.scalar(select(Asset).where(Asset.id==asset_id,Asset.deleted_at.is_not(None),Asset.deleted_group_id.is_(None)))
     if asset is None: raise HTTPException(404,"Trashed image not found")
     asset.deleted_at=None;db.add(AuditEvent(actor_id=user.id,entity_type="asset",entity_id=str(asset.id),action="restored"));db.commit();db.refresh(asset);return _asset_summary(asset)

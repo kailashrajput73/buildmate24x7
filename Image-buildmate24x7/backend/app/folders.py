@@ -1,6 +1,6 @@
 import unicodedata
 from datetime import UTC, datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select, text
@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import Asset, Folder, User
+from app.models import Asset, AuditEvent, Folder, User
 from app.schemas import FolderCreate, FolderListResponse, FolderOut, FolderReorderRequest, FolderUpdate
 
 router = APIRouter(prefix="/api/v1/folders", tags=["folders"], dependencies=[Depends(get_current_user)])
@@ -98,6 +98,19 @@ def _folder_out(db: Session, folder: Folder, children_count: int | None = None, 
 def _db_conflict(db: Session) -> None:
     db.rollback()
     raise HTTPException(status_code=409, detail="Folder change conflicts with an existing folder")
+
+
+def _folder_tree_ids(db: Session, root_id: UUID) -> list[UUID]:
+    result = [root_id]
+    seen = {root_id}
+    frontier = [root_id]
+    while frontier:
+        statement = select(Folder.id).where(Folder.parent_id.in_(frontier))
+        statement = statement.where(Folder.deleted_at.is_(None))
+        frontier = [folder_id for folder_id in db.scalars(statement).all() if folder_id not in seen]
+        seen.update(frontier)
+        result.extend(frontier)
+    return result
 
 
 @router.get("", response_model=FolderListResponse)
@@ -195,19 +208,73 @@ def update_folder(folder_id: UUID, payload: FolderUpdate, db: Session = Depends(
     return _folder_out(db, folder)
 
 
-@router.delete("/{folder_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_folder(folder_id: UUID, db: Session = Depends(get_db)) -> Response:
+@router.delete("/{folder_id}")
+def delete_folder(folder_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, int]:
     _lock_folder_writes(db)
     folder = _active_folder(db, folder_id)
-    child_exists = db.scalar(
-        select(Folder.id).where(Folder.parent_id == folder.id, Folder.deleted_at.is_(None)).limit(1)
-    ) is not None
-    asset_exists = db.scalar(select(Asset.id).where(Asset.folder_id == folder.id, Asset.deleted_at.is_(None)).limit(1)) is not None
-    if child_exists or asset_exists:
-        raise HTTPException(status_code=409, detail="Folder must be empty and have no subfolders before deletion")
-    folder.deleted_at = datetime.now(UTC)
+    folder_ids = _folder_tree_ids(db, folder.id)
+    assets = list(db.scalars(select(Asset).where(Asset.folder_id.in_(folder_ids), Asset.deleted_at.is_(None))).all())
+    now, group_id = datetime.now(UTC), uuid4()
+    for item in db.scalars(select(Folder).where(Folder.id.in_(folder_ids))).all():
+        item.deleted_at = now
+        item.deleted_group_id = group_id
+    for asset in assets:
+        asset.deleted_at = now
+        asset.deleted_group_id = group_id
+    db.add(AuditEvent(actor_id=user.id, entity_type="folder", entity_id=str(folder.id), action="tree_trashed", details=f"folders={len(folder_ids)};assets={len(assets)};group={group_id}"))
     db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return {"folders_trashed": len(folder_ids), "assets_trashed": len(assets)}
+
+
+@router.get("/trash")
+def list_folder_trash(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, object]:
+    groups: dict[UUID, list[Folder]] = {}
+    for folder in db.scalars(select(Folder).where(Folder.deleted_at.is_not(None), Folder.deleted_group_id.is_not(None)).order_by(Folder.deleted_at.desc())).all():
+        groups.setdefault(folder.deleted_group_id, []).append(folder)
+    items = []
+    for group_id, folders in groups.items():
+        ids = {folder.id for folder in folders}
+        root = next((folder for folder in folders if folder.parent_id not in ids), None)
+        if root is None:
+            continue
+        asset_count = int(db.scalar(select(func.count(Asset.id)).where(Asset.deleted_group_id == group_id, Asset.deleted_at.is_not(None))) or 0)
+        items.append({"id": str(root.id), "group_id": str(group_id), "name": root.name, "folder_count": len(folders), "asset_count": asset_count, "deleted_at": root.deleted_at.isoformat() if root.deleted_at else None})
+    return {"items": items, "total": len(items)}
+
+
+@router.post("/trash/{group_id}/restore")
+def restore_folder_tree(group_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> dict[str, int]:
+    _lock_folder_writes(db)
+    folders = list(db.scalars(select(Folder).where(Folder.deleted_group_id == group_id, Folder.deleted_at.is_not(None)).order_by(Folder.id)).all())
+    if not folders:
+        raise HTTPException(status_code=404, detail="Trashed folder tree not found")
+    ids = {folder.id for folder in folders}
+    for folder in folders:
+        if folder.parent_id is not None and folder.parent_id not in ids:
+            parent = db.get(Folder, folder.parent_id)
+            if parent is None or parent.deleted_at is not None:
+                raise HTTPException(status_code=409, detail="Restore the deleted parent folder first")
+        conflict = select(Folder.id).where(Folder.deleted_at.is_(None), Folder.normalized_name == folder.normalized_name)
+        conflict = conflict.where(Folder.parent_id.is_(None) if folder.parent_id is None else Folder.parent_id == folder.parent_id)
+        if db.scalar(conflict.limit(1)) is not None:
+            raise HTTPException(status_code=409, detail=f"A folder named '{folder.name}' now exists at its original location")
+    assets = list(db.scalars(select(Asset).where(Asset.deleted_group_id == group_id, Asset.deleted_at.is_not(None))).all())
+    now = datetime.now(UTC)
+    for folder in folders:
+        folder.deleted_at = None
+        folder.deleted_group_id = None
+    for asset in assets:
+        asset.deleted_at = None
+        asset.deleted_group_id = None
+    root = next((folder for folder in folders if folder.parent_id not in ids), None)
+    if root is None:
+        raise HTTPException(status_code=409, detail="Trashed folder tree has no root")
+    db.add(AuditEvent(actor_id=user.id, entity_type="folder", entity_id=str(root.id), action="tree_restored", details=f"folders={len(folders)};assets={len(assets)};group={group_id};at={now.isoformat()}"))
+    try:
+        db.commit()
+    except IntegrityError:
+        _db_conflict(db)
+    return {"folders_restored": len(folders), "assets_restored": len(assets)}
 
 
 @router.post("/reorder", status_code=status.HTTP_204_NO_CONTENT)

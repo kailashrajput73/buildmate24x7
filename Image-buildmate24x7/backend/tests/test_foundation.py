@@ -195,19 +195,33 @@ def test_folder_rename_move_and_cycle_protection():
         assert moved.json()["parent_id"] == root_b["id"]
 
 
-def test_folder_delete_requires_no_subfolders_and_is_soft():
+def test_folder_delete_trashes_nested_tree_and_assets_and_restores_as_group():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with TestClient(app, client=("198.51.100.14", 5000)) as client:
         headers = _admin_headers(client)
         parent = client.post("/api/v1/folders", headers=headers, json={"name": "Parent"}).json()
         child = client.post("/api/v1/folders", headers=headers, json={"name": "Child", "parent_id": parent["id"]}).json()
-        assert client.delete(f"/api/v1/folders/{parent['id']}", headers=headers).status_code == 409
-        assert client.delete(f"/api/v1/folders/{child['id']}", headers=headers).status_code == 204
-        active_ids = {folder["id"] for folder in client.get("/api/v1/folders", headers=headers).json()["items"]}
-        assert child["id"] not in active_ids
-        assert client.delete(f"/api/v1/folders/{parent['id']}", headers=headers).status_code == 204
+        leaf = client.post("/api/v1/folders", headers=headers, json={"name": "Leaf", "parent_id": child["id"]}).json()
+        first = client.post("/api/v1/uploads", headers=headers, data={"folder_id": child["id"]}, files={"files[]": ("first.png", _png_bytes(), "image/png")}).json()["results"][0]["asset"]
+        second = client.post("/api/v1/uploads", headers=headers, data={"folder_id": leaf["id"]}, files={"files[]": ("second.png", _png_bytes((20, 30, 40)), "image/png")}).json()["results"][0]["asset"]
+        recursive_assets = client.get(f"/api/v1/assets?folder_id={parent['id']}&recursive=true", headers=headers)
+        assert recursive_assets.status_code == 200 and recursive_assets.json()["total"] == 2
+        deleted = client.delete(f"/api/v1/folders/{parent['id']}", headers=headers)
+        assert deleted.status_code == 200
+        assert deleted.json() == {"folders_trashed": 3, "assets_trashed": 2}
         assert client.get("/api/v1/folders", headers=headers).json()["total"] == 0
+        assert client.get("/api/v1/assets", headers=headers).json()["total"] == 0
+        assert client.get("/api/v1/trash", headers=headers).json()["total"] == 0
+        trashed_tree = client.get("/api/v1/folders/trash", headers=headers).json()["items"][0]
+        assert trashed_tree["folder_count"] == 3 and trashed_tree["asset_count"] == 2
+        restored = client.post(f"/api/v1/folders/trash/{trashed_tree['group_id']}/restore", headers=headers)
+        assert restored.status_code == 200 and restored.json() == {"folders_restored": 3, "assets_restored": 2}
+        active_ids = {folder["id"] for folder in client.get("/api/v1/folders", headers=headers).json()["items"]}
+        assert active_ids == {parent["id"], child["id"], leaf["id"]}
+        restored_assets = client.get("/api/v1/assets", headers=headers).json()["items"]
+        assert {asset["id"] for asset in restored_assets} == {first["id"], second["id"]}
+        assert client.get(first["original_url"]).status_code == 200
 
 
 def test_folder_reorder_persists_for_all_siblings():
@@ -272,7 +286,11 @@ def test_upload_registers_immutable_asset_and_stable_original(monkeypatch, tmp_p
         assert original.headers["cache-control"].endswith("immutable")
         folders = client.get("/api/v1/folders", headers=headers).json()
         assert next(item for item in folders["items"] if item["id"] == folder["id"])["image_count"] == 1
-        assert client.delete(f"/api/v1/folders/{folder['id']}", headers=headers).status_code == 409
+        deleted = client.delete(f"/api/v1/folders/{folder['id']}", headers=headers)
+        assert deleted.status_code == 200 and deleted.json()["assets_trashed"] == 1
+        tree = client.get("/api/v1/folders/trash", headers=headers).json()["items"][0]
+        assert client.post(f"/api/v1/folders/trash/{tree['group_id']}/restore", headers=headers).status_code == 200
+        assert client.get(f"/original/{asset['id']}.png").content == _png_bytes()
 
 
 def test_bulk_upload_partial_failures_and_duplicate_warning(monkeypatch, tmp_path):
