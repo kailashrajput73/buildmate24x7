@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' hide Category;
 
 import '../../features/catalog/data/mappers/catalog_api_mapper.dart';
 import '../../features/catalog/data/models/api_catalog_product.dart';
+import '../../features/catalog/data/models/api_catalog_type.dart';
 import '../../features/catalog/data/repositories/catalog_repository.dart';
 import '../network/api_client.dart';
 import '../../features/catalog/domain/models/catalog_models.dart';
@@ -550,11 +551,14 @@ class CatalogController extends ChangeNotifier {
 
       if (categoriesFromServer) _dropInactiveCatalogs();
 
-      final items = await _repository.fetchCatalogSkus(categories: categories);
+      final snapshot = await _repository.fetchCatalogSkus(
+        categories: categories,
+      );
       if (_disposed) return;
 
       final changed = await _applyCatalogItems(
-        items,
+        snapshot.products,
+        typesByCategory: snapshot.typesByCategory,
         categories: categories,
         authoritative: categoriesFromServer,
       );
@@ -644,6 +648,7 @@ class CatalogController extends ChangeNotifier {
   /// empty tree means "nothing to show" rather than "keep the old copy".
   Future<bool> _applyCatalogItems(
     List<ApiCatalogProduct> items, {
+    Map<String, List<ApiCatalogType>> typesByCategory = const {},
     List<Category> categories = const [],
     bool authoritative = false,
   }) async {
@@ -688,11 +693,13 @@ class CatalogController extends ChangeNotifier {
     var nextPipeTree = CatalogApiMapper.toPipesFittingCatalog(
       pipeItems,
       materialImagesByName: materialImages,
+      configuredTypes: typesByCategory[pipesCategoryId] ?? const [],
       pipesOnly: false,
     );
     var nextElectricalTree = CatalogApiMapper.toElectricalsCatalog(
       electricalItems,
       materialImagesByName: materialImages,
+      configuredTypes: typesByCategory[electricalCategoryId] ?? const [],
     );
 
     final nextCategoryCatalogs = <String, PipesFittingCatalog>{};
@@ -706,6 +713,7 @@ class CatalogController extends ChangeNotifier {
           CatalogApiMapper.toPipesFittingCatalog(
         categoryItems,
         categoryLabel: category.name,
+        configuredTypes: typesByCategory[category.id] ?? const [],
         pipesOnly: false,
       );
     }
@@ -743,7 +751,14 @@ class CatalogController extends ChangeNotifier {
       return false;
     }
 
-    final nextToken = items.map((e) => e.syncFingerprint).join('|');
+    final productToken = items.map((e) => e.syncFingerprint).join('|');
+    final typeToken = typesByCategory.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    final nextToken = [
+      productToken,
+      for (final entry in typeToken)
+        '${entry.key}:${entry.value.map((type) => '${type.id},${type.name},${type.sortOrder},${type.imageUrl ?? ''}').join(';')}',
+    ].join('||');
 
     if (nextToken == _apiSyncToken && _apiVariants.isNotEmpty) {
       _categoryCatalogs = nextCategoryCatalogs;

@@ -2,6 +2,7 @@ import '../../../../core/network/api_config.dart';
 import '../../domain/models/catalog_models.dart';
 import '../../domain/models/pipes_fitting_catalog_models.dart';
 import '../pipe_schedule_util.dart';
+import '../models/api_catalog_type.dart';
 import '../models/api_catalog_product.dart';
 
 /// Maps ASP.NET catalogue DTOs into the existing Flutter UI models.
@@ -197,6 +198,7 @@ abstract final class CatalogApiMapper {
   static PipesFittingCatalog toPipesFittingCatalog(
     List<ApiCatalogProduct> items, {
     Map<String, String> materialImagesByName = const {},
+    List<ApiCatalogType> configuredTypes = const [],
     String categoryLabel = pipesCategoryName,
     bool pipesOnly = true,
   }) {
@@ -207,29 +209,59 @@ abstract final class CatalogApiMapper {
         <String, Map<String, Map<String, List<PipesFittingProduct>>>>{};
 
     final typeImages = <String, String>{};
+    final typeNamesById = <String, String>{};
+    final configuredByName = <String, ApiCatalogType>{};
+    for (final type in configuredTypes) {
+      typeNamesById[type.id] = type.name;
+      configuredByName[type.name.toLowerCase()] = type;
+      nested.putIfAbsent(type.name, () => {});
+      final url = _validImageUrl(type.imageUrl);
+      if (url != null) typeImages[type.name] = url;
+    }
     for (final item in pipeItems) {
-      final typeName = resolveType(item);
+      final typeName = typeNamesById[item.typeId] ?? resolveType(item);
+      final configured = configuredByName[typeName.toLowerCase()];
+      final displayTypeName = configured?.name ?? typeName;
       final typeImage = _validImageUrl(item.typeImageUrl);
-      if (typeImage != null) typeImages.putIfAbsent(typeName, () => typeImage);
+      if (typeImage != null) {
+        typeImages.putIfAbsent(displayTypeName, () => typeImage);
+      }
       final subName = resolveSubCategory(item);
       final className = resolveClass(item);
       nested
-          .putIfAbsent(typeName, () => {})
+          .putIfAbsent(displayTypeName, () => {})
           .putIfAbsent(subName, () => {})
           .putIfAbsent(className, () => [])
           .add(_toPipesFittingProduct(item));
     }
 
-    final typeOrder = const ['UPVC', 'PVC', 'CPVC', 'General'];
-    final typeNames = nested.keys.toList()
-      ..sort((a, b) {
-        final ai = typeOrder.indexOf(a);
-        final bi = typeOrder.indexOf(b);
-        if (ai == -1 && bi == -1) return a.compareTo(b);
-        if (ai == -1) return 1;
-        if (bi == -1) return -1;
-        return ai.compareTo(bi);
-      });
+    final fallbackTypeOrder = const ['UPVC', 'PVC', 'CPVC', 'General'];
+    final typeNames = nested.keys.toList()..sort((a, b) {
+      final aConfig = configuredByName[a.toLowerCase()];
+      final bConfig = configuredByName[b.toLowerCase()];
+      if (aConfig != null && bConfig != null) {
+        final byOrder = aConfig.sortOrder.compareTo(bConfig.sortOrder);
+        if (byOrder != 0) return byOrder;
+        const tieOrder = {'UPVC': 0, 'CPVC': 1, 'PVC': 2};
+        final ai = tieOrder[a.toUpperCase()];
+        final bi = tieOrder[b.toUpperCase()];
+        if (ai != null || bi != null) {
+          if (ai == null) return 1;
+          if (bi == null) return -1;
+          if (ai != bi) return ai.compareTo(bi);
+        }
+        return a.compareTo(b);
+      }
+      if (aConfig != null) return -1;
+      if (bConfig != null) return 1;
+      if (configuredTypes.isNotEmpty) return a.compareTo(b);
+      final ai = fallbackTypeOrder.indexOf(a);
+      final bi = fallbackTypeOrder.indexOf(b);
+      if (ai == -1 && bi == -1) return a.compareTo(b);
+      if (ai == -1) return 1;
+      if (bi == -1) return -1;
+      return ai.compareTo(bi);
+    });
 
     final types = typeNames.map((typeName) {
       final subMap = nested[typeName]!;
@@ -276,10 +308,12 @@ abstract final class CatalogApiMapper {
   static PipesFittingCatalog toElectricalsCatalog(
     List<ApiCatalogProduct> items, {
     Map<String, String> materialImagesByName = const {},
+    List<ApiCatalogType> configuredTypes = const [],
   }) {
     return toPipesFittingCatalog(
       filterElectricalItems(items),
       materialImagesByName: materialImagesByName,
+      configuredTypes: configuredTypes,
       categoryLabel: electricalCategoryName,
       pipesOnly: false,
     );
