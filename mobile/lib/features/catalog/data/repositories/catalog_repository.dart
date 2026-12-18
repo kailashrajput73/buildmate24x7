@@ -5,7 +5,28 @@ import '../../../home/domain/models/home_models.dart'
     show HomePromoBanner;
 import '../../domain/models/catalog_models.dart';
 import '../mappers/catalog_api_mapper.dart';
+import '../models/api_catalog_type.dart';
 import '../models/api_catalog_product.dart';
+
+class CatalogSkuSnapshot {
+  const CatalogSkuSnapshot({
+    required this.products,
+    required this.typesByCategory,
+  });
+
+  final List<ApiCatalogProduct> products;
+  final Map<String, List<ApiCatalogType>> typesByCategory;
+}
+
+class _CategoryCatalogRows {
+  const _CategoryCatalogRows({
+    required this.products,
+    required this.typesByCategory,
+  });
+
+  final List<ApiCatalogProduct> products;
+  final Map<String, List<ApiCatalogType>> typesByCategory;
+}
 
 class CatalogRepository {
   CatalogRepository({ApiClient? apiClient})
@@ -34,7 +55,7 @@ class CatalogRepository {
   }
 
   /// ProductType DTOs are a direct array with numeric IDs and category IDs.
-  Future<Map<String, String>> fetchProductTypes({
+  Future<List<ApiCatalogType>> fetchProductTypes({
     required String categoryId,
   }) async {
     final rows = _asList(
@@ -43,29 +64,15 @@ class CatalogRepository {
         queryParameters: {'categoryId': categoryId},
       ),
     );
-    for (final row in rows) {
-      final id = _string(row['id']);
-      if (id.isEmpty) continue;
-      final image = _string(row['imageUrl'] ?? row['image_url']);
-      if (image.isNotEmpty) {
-        _typeImagesById[id] = image;
-      } else {
-        _typeImagesById.remove(id);
-      }
-    }
-    return {
-      for (final row in rows)
-        if (_string(row['id']).isNotEmpty && _string(row['name']).isNotEmpty)
-          _string(row['id']): _string(row['name']),
-    };
+    return rows
+        .map(ApiCatalogType.fromJson)
+        .where((type) => type.id.isNotEmpty && type.name.isNotEmpty)
+        .toList();
   }
-
-  /// Type image URLs by Type ID from `/api/catalog/types`.
-  final Map<String, String> _typeImagesById = {};
 
   /// Loads products from every active category. Category names are data, so
   /// adding a category in the dashboard must not require an app release.
-  Future<List<ApiCatalogProduct>> fetchCatalogSkus({
+  Future<CatalogSkuSnapshot> fetchCatalogSkus({
     List<Category> categories = const [],
   }) async {
     final sourceCategories = categories.isEmpty
@@ -75,12 +82,17 @@ class CatalogRepository {
       sourceCategories.map(_fetchCategoryProducts),
     );
     final byId = <String, ApiCatalogProduct>{};
+    final typesByCategory = <String, List<ApiCatalogType>>{};
     for (final products in results) {
-      for (final product in products) {
+      for (final product in products.products) {
         if (product.id.isNotEmpty) byId[product.id] = product;
       }
+      typesByCategory.addAll(products.typesByCategory);
     }
-    return byId.values.toList();
+    return CatalogSkuSnapshot(
+      products: byId.values.toList(),
+      typesByCategory: typesByCategory,
+    );
   }
 
   /// Same public detail contract used by the storefront, including dynamic
@@ -91,7 +103,7 @@ class CatalogRepository {
     throw ApiException('Expected a product detail object from the catalogue API');
   }
 
-  Future<List<ApiCatalogProduct>> _fetchCategoryProducts(
+  Future<_CategoryCatalogRows> _fetchCategoryProducts(
     Category category,
   ) async {
     final categoryId = category.id;
@@ -101,9 +113,10 @@ class CatalogRepository {
     ]);
 
     final details = responses[0] as List<Map<String, dynamic>>;
-    final types = responses[1] as Map<String, String>;
+    final types = responses[1] as List<ApiCatalogType>;
+    final typesById = {for (final type in types) type.id: type};
 
-    return details.map((detail) {
+    final products = details.map((detail) {
       final merged = Map<String, dynamic>.from(detail);
       merged.putIfAbsent('categoryId', () => int.tryParse(categoryId));
       merged.putIfAbsent('categoryName', () => category.name);
@@ -116,17 +129,21 @@ class CatalogRepository {
       if (_string(catalog['typeId']).isEmpty && typeId.isNotEmpty) {
         catalog['typeId'] = typeId;
       }
-      if (_string(catalog['typeName']).isEmpty && types[typeId] != null) {
-        catalog['typeName'] = types[typeId];
+      final type = typesById[typeId];
+      if (_string(catalog['typeName']).isEmpty && type != null) {
+        catalog['typeName'] = type.name;
       }
-      final typeImage = _typeImagesById[typeId];
-      if (typeImage != null && typeImage.isNotEmpty) {
-        catalog['typeImageUrl'] = typeImage;
+      if (type?.imageUrl != null) {
+        catalog['typeImageUrl'] = type!.imageUrl;
       }
       merged['catalog'] = catalog;
 
       return ApiCatalogProduct.fromJson(merged);
     }).toList();
+    return _CategoryCatalogRows(
+      products: products,
+      typesByCategory: {categoryId: types},
+    );
   }
 
   /// Product search on the server — the same search the website uses

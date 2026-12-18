@@ -423,17 +423,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.space4),
         children: [
-          CategoryImage(
-            imageAsset: product.imageAsset,
+          _ProductHeroImage(
             imageUrl: selected?.imageUrl ?? product.imageUrl,
-            fallbackIcon: product.icon,
-            fallbackIconColor: AppColors.primary,
-            fallbackBackground: AppColors.surfaceContainer,
-            height: 180,
-            width: double.infinity,
             borderRadius: AppRadius.lgAll,
-            fit: BoxFit.cover,
-            iconSize: 64,
           ),
           const SizedBox(height: AppSpacing.space4),
           Text(
@@ -754,6 +746,106 @@ class _CompatibleProductGrid extends StatelessWidget {
                 ),
               ),
           ],
+/// Displays the full product image at its own aspect ratio, capped to the
+/// visible screen area so tall source images cannot push details off screen.
+class _ProductHeroImage extends StatefulWidget {
+  const _ProductHeroImage({required this.imageUrl, required this.borderRadius});
+
+  final String? imageUrl;
+  final BorderRadius borderRadius;
+
+  @override
+  State<_ProductHeroImage> createState() => _ProductHeroImageState();
+}
+
+class _ProductHeroImageState extends State<_ProductHeroImage> {
+  ImageStream? _imageStream;
+  ImageStreamListener? _imageListener;
+  String? _resolvedUrl;
+  double? _aspectRatio;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _observeImage();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProductHeroImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.imageUrl != widget.imageUrl) {
+      _removeImageListener();
+      _resolvedUrl = null;
+      _aspectRatio = null;
+      _observeImage();
+    }
+  }
+
+  void _observeImage() {
+    final url = CatalogApiMapper.resolveImageUrl(widget.imageUrl);
+    if (url == _resolvedUrl && _imageStream != null) return;
+    _removeImageListener();
+    _resolvedUrl = url;
+    if (url == null || url.isEmpty) return;
+
+    final stream = NetworkImage(url).resolve(
+      createLocalImageConfiguration(context),
+    );
+    final listener = ImageStreamListener((info, _) {
+      if (!mounted || _resolvedUrl != url || info.image.height == 0) return;
+      final ratio = info.image.width / info.image.height;
+      if (_aspectRatio == ratio) return;
+      setState(() => _aspectRatio = ratio);
+    });
+    _imageStream = stream;
+    _imageListener = listener;
+    stream.addListener(listener);
+  }
+
+  void _removeImageListener() {
+    final stream = _imageStream;
+    final listener = _imageListener;
+    if (stream != null && listener != null) stream.removeListener(listener);
+    _imageStream = null;
+    _imageListener = null;
+  }
+
+  @override
+  void dispose() {
+    _removeImageListener();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = CatalogApiMapper.resolveImageUrl(widget.imageUrl);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxHeight =
+            (MediaQuery.sizeOf(context).height * 0.45).clamp(120.0, 420.0);
+        final naturalHeight = _aspectRatio != null && _aspectRatio! > 0
+            ? constraints.maxWidth / _aspectRatio!
+            : 180.0;
+        final height = naturalHeight.clamp(1.0, maxHeight).toDouble();
+        return ClipRRect(
+          borderRadius: widget.borderRadius,
+          child: SizedBox(
+            width: constraints.maxWidth,
+            height: height,
+            child: url == null || url.isEmpty
+                ? const SizedBox.shrink()
+                : Image.network(
+                    url,
+                    fit: BoxFit.contain,
+                    alignment: Alignment.center,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const SizedBox.shrink(),
+                    loadingBuilder: (context, child, loadingProgress) =>
+                        loadingProgress == null
+                            ? child
+                            : const SizedBox.shrink(),
+                  ),
+          ),
         );
       },
     );

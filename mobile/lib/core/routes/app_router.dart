@@ -14,7 +14,6 @@ import '../../features/catalog/data/mappers/catalog_api_mapper.dart';
 import '../../features/catalog/presentation/screens/brands_screen.dart';
 import '../../features/catalog/presentation/screens/cart_screen.dart';
 import '../../features/catalog/presentation/screens/category_browse_screen.dart';
-import '../../features/catalog/presentation/screens/electricals_category_screen.dart';
 import '../../features/checkout/presentation/screens/add_address_screen.dart';
 import '../../features/checkout/presentation/screens/order_confirmation_screen.dart';
 import '../../features/checkout/presentation/screens/payment_screen.dart';
@@ -109,12 +108,6 @@ abstract final class AppRouter {
         final args = settings.arguments as CategoryBrowseArgs?;
         final categoryId = args?.categoryId ?? '';
         final categoryName = args?.categoryName ?? '';
-        final isElectricalCategory =
-            CatalogApiMapper.isElectricalModuleCategory(categoryName) ||
-                CatalogApiMapper.isElectricalModuleCategory(categoryId);
-        if (isElectricalCategory) {
-          return _slide(const ElectricalsCategoryScreen(), settings);
-        }
         final isPipesCategory = categoryId.toLowerCase() == 'pipes' ||
             CatalogApiMapper.isPipesModuleCategory(categoryName) ||
             CatalogApiMapper.isPipesModuleCategory(categoryId);

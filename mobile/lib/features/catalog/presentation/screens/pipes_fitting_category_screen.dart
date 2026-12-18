@@ -1390,14 +1390,15 @@ class _PipesFittingCategoryScreenState
     final sections = [
       _allSection,
       for (final type in catalog.types)
-        _CatSectionMeta(
-          typeName: type.type,
-          label: type.type,
-          imageUrl: catalogCtrl.pipeTypeSidebarImageUrl(
-            type.type,
-            catalogFallbackUrl: type.resolvedImageUrl,
+        if (!_isDynamicCategory || type.type.trim().toLowerCase() != 'general')
+          _CatSectionMeta(
+            typeName: type.type,
+            label: type.type,
+            imageUrl: catalogCtrl.pipeTypeSidebarImageUrl(
+              type.type,
+              catalogFallbackUrl: type.resolvedImageUrl,
+            ),
           ),
-        ),
     ];
     final subCategoryItems = _subCategoryItems(catalog, _selectedType);
 
@@ -2581,7 +2582,7 @@ class _SidebarImageTile extends StatelessWidget {
                     fallbackIcon: 'plumbing',
                     fallbackIconColor: AppColors.outline,
                     fallbackBackground: AppColors.surface,
-                    fit: isType ? BoxFit.cover : BoxFit.contain,
+                    fit: BoxFit.contain,
                     iconSize: 26,
                     borderRadius: isType ? BorderRadius.circular(_circleSize) : null,
                     placeholder: isType,
@@ -2629,7 +2630,10 @@ class _CategoryProductCard extends StatelessWidget {
   void _openConfigurator(BuildContext context) {
     if (group.products.isEmpty) return;
     final anchor = group.products.first;
-    if (dynamicCategory) {
+    // Electrical shares this category screen for its existing browse layout,
+    // but its product options come from the dynamic detail API just like every
+    // other non-pipe category. Keep the legacy configurator for Pipes only.
+    if (dynamicCategory || catalogModule == CategoryModuleKind.electricals) {
       Navigator.of(context).pushNamed(
         AppRoutes.productDetail,
         arguments: ProductDetailArgs(
