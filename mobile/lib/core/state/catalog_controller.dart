@@ -11,7 +11,7 @@ import '../../features/catalog/domain/models/catalog_models.dart';
 import '../../features/catalog/domain/models/category_module_kind.dart';
 import '../../features/catalog/domain/models/pipes_fitting_catalog_models.dart';
 import '../../features/home/domain/models/home_models.dart'
-    show HomePromoBanner;
+    show HomePromoBanner, HomeFeedBrand, HomeFeedProduct;
 import '../network/api_config.dart';
 
 /// API-backed catalog state with polling for every active catalog category.
@@ -478,15 +478,28 @@ class CatalogController extends ChangeNotifier {
   }
 
   List<HomePromoBanner> _homeBanners = const [];
+  List<HomeFeedBrand> _homeBrands = const [];
+  List<HomeFeedProduct> _homeSections = const [];
 
   /// Promotional banners for the Home carousel (from the API home feed).
-  List<HomePromoBanner> get homeBanners => _homeBanners;
+  List<HomePromoBanner> get homeBanners => _homeBanners.isNotEmpty
+      ? _homeBanners
+      : const [HomePromoBanner(
+          id: 'mobile-home-default',
+          title: 'BuildMate 24x7',
+          subtitle: 'Everything you need for your next project',
+          imageUrl: '',
+        )];
+  List<HomeFeedBrand> get homeBrands => _homeBrands;
+  List<HomeFeedProduct> get homeSections => _homeSections;
 
   Future<void> _loadHomeBanners() async {
     try {
-      final banners = await _repository.fetchHomeBanners();
+      final feed = await _repository.fetchHomeFeed();
       if (_disposed) return;
-      _homeBanners = banners;
+      _homeBanners = feed.banners;
+      _homeBrands = feed.brands;
+      _homeSections = feed.sections;
       notifyListeners();
     } catch (_) {
       // Keep the last banners we had; the rest of Home is unaffected.

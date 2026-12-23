@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart' hide Category;
 
 import '../../../../core/network/api_client.dart';
 import '../../../home/domain/models/home_models.dart'
-    show HomePromoBanner;
+    show HomePromoBanner, HomeFeedBrand, HomeFeedProduct;
 import '../../domain/models/catalog_models.dart';
 import '../mappers/catalog_api_mapper.dart';
 import '../models/api_catalog_type.dart';
@@ -16,6 +16,13 @@ class CatalogSkuSnapshot {
 
   final List<ApiCatalogProduct> products;
   final Map<String, List<ApiCatalogType>> typesByCategory;
+}
+
+class HomeFeedSnapshot {
+  const HomeFeedSnapshot({required this.banners, required this.brands, required this.sections});
+  final List<HomePromoBanner> banners;
+  final List<HomeFeedBrand> brands;
+  final List<HomeFeedProduct> sections;
 }
 
 class _CategoryCatalogRows {
@@ -47,11 +54,18 @@ class CatalogRepository {
   /// Active app banners from the home feed, in the admin's sort order
   /// (the API filters by placement, active flag and start/end dates).
   Future<List<HomePromoBanner>> fetchHomeBanners() async {
+    return (await fetchHomeFeed()).banners;
+  }
+
+  Future<HomeFeedSnapshot> fetchHomeFeed() async {
     final feed = _asMap(await _apiClient.getJson('/catalog/home'));
-    return _asList(feed?['banners'])
-        .map(HomePromoBanner.fromJson)
-        .where((banner) => banner.title.isNotEmpty || banner.imageUrl.isNotEmpty)
-        .toList();
+    return HomeFeedSnapshot(
+      banners: _asList(feed?['banners']).map(HomePromoBanner.fromJson)
+          .where((b) => b.title.isNotEmpty || b.imageUrl.isNotEmpty).toList(),
+      brands: _asList(feed?['brands']).map(HomeFeedBrand.fromJson)
+          .where((b) => b.id.isNotEmpty && b.name.isNotEmpty).toList(),
+      sections: _asList(feed?['sections']).map(HomeFeedProduct.fromJson).toList(),
+    );
   }
 
   /// ProductType DTOs are a direct array with numeric IDs and category IDs.

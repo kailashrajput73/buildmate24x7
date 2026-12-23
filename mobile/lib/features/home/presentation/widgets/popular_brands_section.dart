@@ -20,10 +20,6 @@ class PopularBrandsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Only brands that have a logo from the API are shown, so no empty tiles.
-    final withLogos =
-        brands.where((brand) => brand.logoAsset.isNotEmpty).toList();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -41,10 +37,10 @@ class PopularBrandsSection extends StatelessWidget {
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.space4),
-            itemCount: withLogos.length,
+            itemCount: brands.length,
             separatorBuilder: (_, _) =>
                 const SizedBox(width: AppSpacing.space3),
-            itemBuilder: (context, index) => BrandCard(brand: withLogos[index]),
+            itemBuilder: (context, index) => BrandCard(brand: brands[index]),
           ),
         ),
       ],
@@ -52,7 +48,7 @@ class PopularBrandsSection extends StatelessWidget {
   }
 }
 
-/// Logo-only brand tile. Not tappable.
+/// Brand tile. Uses the logo when available and initials otherwise.
 class BrandCard extends StatelessWidget {
   const BrandCard({super.key, required this.brand});
 
@@ -78,14 +74,9 @@ class BrandCard extends StatelessWidget {
             side: const BorderSide(color: AppColors.divider),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Center(
-            child: BrandLogo(
-              logoAsset: brand.logoAsset,
-              abbreviation: brand.abbreviation,
-              color: Color(brand.color),
-              size: 72,
-            ),
-          ),
+          child: Center(child: brand.logoAsset.isNotEmpty
+              ? BrandLogo(logoAsset: brand.logoUrl ?? brand.logoAsset, abbreviation: brand.abbreviation, color: Color(brand.color), size: 72)
+              : Text(brand.abbreviation, style: TextStyle(color: Color(brand.color), fontSize: 28, fontWeight: FontWeight.w800))),
         ),
       ),
     );

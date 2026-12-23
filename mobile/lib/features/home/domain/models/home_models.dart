@@ -99,6 +99,35 @@ class HomePromoBanner {
   final String? linkValue;
 }
 
+/// Brand and product rails configured in the API home feed.
+class HomeFeedBrand {
+  const HomeFeedBrand({required this.id, required this.name, this.logoUrl});
+  final String id;
+  final String name;
+  final String? logoUrl;
+
+  factory HomeFeedBrand.fromJson(Map<String, dynamic> json) => HomeFeedBrand(
+    id: '${json['id'] ?? ''}',
+    name: '${json['name'] ?? ''}',
+    logoUrl: json['logoUrl']?.toString(),
+  );
+}
+
+class HomeFeedProduct {
+  const HomeFeedProduct({required this.id, required this.title, required this.type, required this.products});
+  final String id;
+  final String title;
+  final String type;
+  final List<Map<String, dynamic>> products;
+
+  factory HomeFeedProduct.fromJson(Map<String, dynamic> json) => HomeFeedProduct(
+    id: '${json['id'] ?? ''}',
+    title: '${json['title'] ?? ''}',
+    type: '${json['type'] ?? ''}',
+    products: (json['products'] as List? ?? []).whereType<Map>().map((p) => Map<String, dynamic>.from(p)).toList(),
+  );
+}
+
 class QuickAction {
   const QuickAction({
     required this.id,
@@ -173,6 +202,7 @@ class HomeBrand {
     required this.abbreviation,
     required this.color,
     this.logoAsset = '',
+    this.logoUrl,
   });
 
   final String id;
@@ -182,6 +212,7 @@ class HomeBrand {
   final int color;
   /// Local brand logo asset path (empty = use [abbreviation]).
   final String logoAsset;
+  final String? logoUrl;
 }
 
 class HomeOffer {

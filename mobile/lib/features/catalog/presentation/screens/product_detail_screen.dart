@@ -746,6 +746,12 @@ class _CompatibleProductGrid extends StatelessWidget {
                 ),
               ),
           ],
+        );
+      },
+    );
+  }
+}
+
 /// Displays the full product image at its own aspect ratio, capped to the
 /// visible screen area so tall source images cannot push details off screen.
 class _ProductHeroImage extends StatefulWidget {

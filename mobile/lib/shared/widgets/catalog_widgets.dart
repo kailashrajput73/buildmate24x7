@@ -365,7 +365,8 @@ class VariantActionBar extends StatelessWidget {
             ),
           ),
         const SizedBox(width: AppSpacing.space1),
-        IconButton.filled(
+        IconButton(
+          tooltip: 'Cart',
           onPressed: () {
             if (qty == 0 && variant.inStock) {
               cart.addVariant(variant);
@@ -377,7 +378,11 @@ class VariantActionBar extends StatelessWidget {
             maximumSize: const Size(AppSpacing.space8, AppSpacing.space8),
             padding: EdgeInsets.zero,
           ),
-          icon: const Icon(Icons.request_quote_rounded, size: 18),
+          icon: const Icon(
+            Icons.shopping_cart_outlined,
+            color: AppColors.onSurface,
+            size: 20,
+          ),
         ),
       ],
     );

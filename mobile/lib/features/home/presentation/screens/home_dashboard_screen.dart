@@ -101,7 +101,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       catalog.homeCategories,
     );
 
-    final brands = catalog.catalogBrands
+    final feedBrands = catalog.homeBrands.map((b) => legacy.HomeBrand(
+      id: b.id, name: b.name, productCount: 0,
+      abbreviation: b.name.trim().isEmpty ? '?' : b.name.trim().substring(0, 1).toUpperCase(),
+      color: 0xFF1565C0, logoAsset: b.logoUrl ?? '',
+    )).toList();
+    final brands = (feedBrands.isNotEmpty ? feedBrands : catalog.catalogBrands
         .take(8)
         .map(
           (b) => legacy.HomeBrand(
@@ -113,7 +118,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
             logoAsset: b.logoAsset,
           ),
         )
-        .toList();
+        .toList()).take(8).toList();
 
     final offers = catalog.catalogOffers
         .take(6)
@@ -130,7 +135,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         )
         .toList();
 
-    final featured = catalog.featuredVariants;
+    final configuredFeaturedIds = catalog.homeSections
+        .where((s) => s.type == 'Discounted' || s.title.toLowerCase().contains('feature'))
+        .expand((s) => s.products)
+        .map((p) => '${p['id'] ?? ''}').toSet();
+    final featured = configuredFeaturedIds.isEmpty
+        ? catalog.featuredVariants
+        : catalog.featuredVariants.where((v) => configuredFeaturedIds.contains(v.productId) || configuredFeaturedIds.contains(v.id)).toList();
     final popular = catalog.popularVariants;
     final homeLoading = catalog.isHomeLoading;
 
