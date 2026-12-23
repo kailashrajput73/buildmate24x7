@@ -7,12 +7,14 @@ class ApiCatalogType {
     required this.name,
     required this.sortOrder,
     this.imageUrl,
+    this.subCategoryIds = const {},
   });
 
   final String id;
   final String name;
   final int sortOrder;
   final String? imageUrl;
+  final Set<String> subCategoryIds;
 
   factory ApiCatalogType.fromJson(Map<String, dynamic> json) {
     final rawOrder = json['sortOrder'] ?? json['sort_order'];
@@ -23,6 +25,10 @@ class ApiCatalogType {
           ? rawOrder.toInt()
           : int.tryParse(rawOrder?.toString() ?? '') ?? 0,
       imageUrl: _usableUrl(json['imageUrl'] ?? json['image_url']),
+      subCategoryIds: {
+        for (final id in json['subCategoryIds'] as List? ?? const [])
+          if (id != null) id.toString(),
+      },
     );
   }
 

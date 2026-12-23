@@ -100,111 +100,116 @@ class _DeliveryPinSheetState extends State<_DeliveryPinSheet> {
       ),
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.location_on_rounded, color: AppColors.primary),
-                const SizedBox(width: AppSpacing.space2),
-                Expanded(
-                  child: Text(
-                    'Choose delivery location',
-                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Close',
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
-            if (widget.note != null) ...[
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.space3),
-                decoration: BoxDecoration(
-                  color: AppColors.warningContainer,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Text(widget.note!, style: theme.textTheme.bodySmall),
-              ),
-              const SizedBox(height: AppSpacing.space3),
-            ],
-            Text(
-              'Enter the PIN code where you want your order delivered. You can shop from anywhere — only the delivery PIN code matters.',
-              style: theme.textTheme.bodySmall?.copyWith(color: AppColors.onSurfaceVariant),
-            ),
-            const SizedBox(height: AppSpacing.space3),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _pin,
-                    autofocus: true,
-                    keyboardType: TextInputType.number,
-                    maxLength: 6,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    textInputAction: TextInputAction.done,
-                    onChanged: (_) => setState(() => _error = null),
-                    onSubmitted: (_) => _check(),
-                    decoration: const InputDecoration(
-                      hintText: '6-digit PIN code',
-                      counterText: '',
-                      prefixIcon: Icon(Icons.pin_drop_outlined),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.location_on_rounded, color: AppColors.primary),
+                  const SizedBox(width: AppSpacing.space2),
+                  Expanded(
+                    child: Text(
+                      'Choose delivery location',
+                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                     ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.space2),
-                FilledButton(
-                  onPressed: checking || _pin.text.trim().length != 6 ? null : _check,
-                  child: checking
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Text('Check'),
-                ),
-              ],
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: AppSpacing.space2),
-              Text(_error!, style: theme.textTheme.bodySmall?.copyWith(color: AppColors.error)),
-            ],
-            if (shown != null) ...[
-              const SizedBox(height: AppSpacing.space3),
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.space3),
-                decoration: BoxDecoration(
-                  color: shown.serviceable ? AppColors.successContainer : AppColors.errorContainer,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      shown.serviceable ? '✓ Delivery available' : '✕ Delivery not available',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: shown.serviceable ? AppColors.success : AppColors.error,
-                      ),
-                    ),
-                    if (shown.place.isNotEmpty) Text(shown.place, style: theme.textTheme.bodySmall),
-                    if (!shown.serviceable)
-                      Text(
-                        '${shown.message} You can still browse; try another PIN code to order.',
-                        style: theme.textTheme.bodySmall?.copyWith(color: AppColors.error),
-                      ),
-                  ],
-                ),
+                  IconButton(
+                    tooltip: 'Close',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
               ),
-              if (shown.serviceable) ...[
+              if (widget.note != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.space3),
+                  decoration: BoxDecoration(
+                    color: AppColors.warningContainer,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Text(widget.note!, style: theme.textTheme.bodySmall),
+                ),
                 const SizedBox(height: AppSpacing.space3),
-                FilledButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Continue shopping'),
+              ],
+              Text(
+                'Enter the PIN code where you want your order delivered. You can shop from anywhere — only the delivery PIN code matters.',
+                style: theme.textTheme.bodySmall?.copyWith(color: AppColors.onSurfaceVariant),
+              ),
+              const SizedBox(height: AppSpacing.space3),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _pin,
+                      autofocus: true,
+                      // Typing should replace a saved PIN, even at the length limit.
+                      selectAllOnFocus: true,
+                      keyboardType: TextInputType.number,
+                      autofillHints: const [AutofillHints.postalCode],
+                      maxLength: 6,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      textInputAction: TextInputAction.done,
+                      onChanged: (_) => setState(() => _error = null),
+                      onSubmitted: (_) => _check(),
+                      decoration: const InputDecoration(
+                        hintText: '6-digit PIN code',
+                        counterText: '',
+                        prefixIcon: Icon(Icons.pin_drop_outlined),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.space2),
+                  FilledButton(
+                    onPressed: checking || _pin.text.trim().length != 6 ? null : _check,
+                    child: checking
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('Check'),
+                  ),
+                ],
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.space2),
+                Text(_error!, style: theme.textTheme.bodySmall?.copyWith(color: AppColors.error)),
+              ],
+              if (shown != null) ...[
+                const SizedBox(height: AppSpacing.space3),
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.space3),
+                  decoration: BoxDecoration(
+                    color: shown.serviceable ? AppColors.successContainer : AppColors.errorContainer,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        shown.serviceable ? '✓ Delivery available' : '✕ Delivery not available',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: shown.serviceable ? AppColors.success : AppColors.error,
+                        ),
+                      ),
+                      if (shown.place.isNotEmpty) Text(shown.place, style: theme.textTheme.bodySmall),
+                      if (!shown.serviceable)
+                        Text(
+                          '${shown.message} You can still browse; try another PIN code to order.',
+                          style: theme.textTheme.bodySmall?.copyWith(color: AppColors.error),
+                        ),
+                    ],
+                  ),
                 ),
+                if (shown.serviceable) ...[
+                  const SizedBox(height: AppSpacing.space3),
+                  FilledButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Continue shopping'),
+                  ),
+                ],
               ],
             ],
-          ],
+          ),
         ),
       ),
     );

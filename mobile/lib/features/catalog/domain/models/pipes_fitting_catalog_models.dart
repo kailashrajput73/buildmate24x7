@@ -1,3 +1,5 @@
+import 'catalog_models.dart' show SubCategory;
+
 /// Domain models for the "Pipes & Fitting" catalog hierarchy.
 ///
 /// Hierarchy: Category -> Type (UPVC/CPVC/PVC) -> SubCategory -> Class -> Product.
@@ -115,9 +117,11 @@ class PipesFittingType {
     required this.type,
     required this.subCategories,
     this.imageUrl,
+    this.subCategoryIds = const {},
   });
 
   final String type;
+  final Set<String> subCategoryIds;
   final List<PipesFittingSubCategory> subCategories;
   final String? imageUrl;
 
@@ -148,10 +152,22 @@ class PipesFittingCatalog {
   const PipesFittingCatalog({
     required this.category,
     required this.types,
+    this.configuredSubCategories = const [],
   });
 
   final String category;
   final List<PipesFittingType> types;
+  final List<SubCategory> configuredSubCategories;
+
+  // An unnamed group keeps unassigned products available under All only.
+  Iterable<PipesFittingType> get sidebarTypes =>
+      types.where((type) => type.type.isNotEmpty);
+
+  Iterable<SubCategory> sidebarSubCategories(String? typeName) {
+    if (typeName == null) return configuredSubCategories;
+    final ids = typeByName(typeName)?.subCategoryIds ?? const <String>{};
+    return configuredSubCategories.where((sub) => ids.contains(sub.id));
+  }
 
   factory PipesFittingCatalog.fromJson(Map<String, dynamic> json) {
     return PipesFittingCatalog(

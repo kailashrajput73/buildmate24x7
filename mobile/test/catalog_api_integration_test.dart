@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:customerapp/core/network/api_client.dart';
 import 'package:customerapp/features/catalog/data/mappers/catalog_api_mapper.dart';
 import 'package:customerapp/features/catalog/data/models/api_catalog_product.dart';
+import 'package:customerapp/features/catalog/data/models/api_catalog_type.dart';
 import 'package:customerapp/features/catalog/data/repositories/catalog_repository.dart';
 import 'package:customerapp/features/catalog/domain/models/catalog_models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,6 +31,57 @@ class _RecordingApiClient extends ApiClient {
 }
 
 void main() {
+  test('Sidebar uses configured filters even for a new category', () {
+    final category = CatalogApiMapper.categoryFromJson({
+      'id': 90,
+      'name': 'New category',
+      'subCategories': [
+        {'id': 5, 'name': 'Accessories'},
+        {'id': 6, 'name': 'Tools'},
+      ],
+    });
+    final catalog = CatalogApiMapper.toPipesFittingCatalog(
+      [
+        ApiCatalogProduct.fromJson({
+          'id': 1, 'name': 'PVC accessory', 'subCategoryId': 5,
+        }),
+        ApiCatalogProduct.fromJson({
+          'id': 2, 'name': 'Unassigned', 'typeId': 999,
+        }),
+        ApiCatalogProduct.fromJson({
+          'id': 3, 'name': 'Cutter', 'typeId': 8, 'subCategoryId': 6,
+        }),
+      ],
+      pipesOnly: false,
+      configuredSubCategories: category.subCategories,
+      configuredTypes: [
+        ApiCatalogType.fromJson({
+          'id': 8, 'name': 'Manual', 'subCategoryIds': [6],
+        }),
+        ApiCatalogType.fromJson({'id': 9, 'name': 'PVC'}),
+      ],
+    );
+    expect(catalog.productCount, 3);
+    expect(catalog.sidebarTypes.map((t) => t.type), ['Manual', 'PVC']);
+    expect(catalog.typeByName('PVC')!.productCount, 0);
+    expect(catalog.typeByName('Manual')!.productCount, 1);
+    expect(catalog.sidebarSubCategories(null).map((s) => s.name),
+        ['Accessories', 'Tools']);
+    expect(catalog.sidebarSubCategories('Manual').single.name, 'Tools');
+    expect(catalog.sidebarSubCategories('PVC'), isEmpty);
+  });
+
+  test('Untyped pipe products remain available without generated filters', () {
+    final catalog = CatalogApiMapper.toPipesFittingCatalog([
+      ApiCatalogProduct.fromJson({
+        'id': 1, 'name': 'CPVC connector', 'categoryName': 'Pipe & Fitting',
+      }),
+    ], pipesOnly: false);
+    expect(catalog.productCount, 1);
+    expect(catalog.sidebarTypes, isEmpty);
+    expect(catalog.sidebarSubCategories(null), isEmpty);
+  });
+
   test('ASP.NET category arrays and nested subcategory IDs map directly', () async {
     final api = ApiClient(
       client: MockClient((request) async {

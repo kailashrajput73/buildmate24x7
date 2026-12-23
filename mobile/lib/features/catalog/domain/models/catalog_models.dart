@@ -52,6 +52,7 @@ class Category {
     this.imageUrl,
     this.description = '',
     this.subCategoryIds = const [],
+    this.subCategories = const [],
   });
 
   final String id;
@@ -66,6 +67,7 @@ class Category {
   final String? imageUrl;
   final String description;
   final List<String> subCategoryIds;
+  final List<SubCategory> subCategories;
 }
 
 class SubCategory {
@@ -75,10 +77,12 @@ class SubCategory {
     required this.name,
     this.description = '',
     this.productCount = 0,
+    this.imageUrl,
   });
 
   final String id;
   final String categoryId;
+  final String? imageUrl;
   final String name;
   final String description;
   final int productCount;

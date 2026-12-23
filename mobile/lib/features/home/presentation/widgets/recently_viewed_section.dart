@@ -105,6 +105,7 @@ class RecentlyViewedCard extends StatelessWidget {
             children: [
               CategoryImage(
                 imageAsset: product.imageAsset,
+                imageUrl: product.imageUrl,
                 fallbackIcon: product.icon,
                 fallbackIconColor: AppColors.primary,
                 fallbackBackground: AppColors.surfaceContainer,

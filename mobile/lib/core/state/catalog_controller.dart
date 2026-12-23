@@ -267,32 +267,21 @@ class CatalogController extends ChangeNotifier {
   }
 
   List<SubCategory> subCategoriesFor(String categoryId) {
-    final map = <String, SubCategory>{};
-    for (final v in variantsForCategory(categoryId)) {
-      map.putIfAbsent(
-        v.subCategoryId,
-        () => SubCategory(
-          id: v.subCategoryId,
-          categoryId: categoryId,
-          name: v.subCategoryName,
-        ),
-      );
-    }
+    final subs = categoryById(categoryId)?.subCategories ?? const <SubCategory>[];
     final counts = <String, int>{};
     for (final v in variantsForCategory(categoryId)) {
       counts[v.subCategoryId] = (counts[v.subCategoryId] ?? 0) + 1;
     }
-    return map.values
-        .map(
-          (s) => SubCategory(
-            id: s.id,
-            categoryId: s.categoryId,
-            name: s.name,
-            productCount: counts[s.id] ?? 0,
-          ),
-        )
-        .toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
+    return [
+      for (final sub in subs)
+        SubCategory(
+          id: sub.id,
+          categoryId: categoryId,
+          name: sub.name,
+          imageUrl: sub.imageUrl,
+          productCount: counts[sub.id] ?? 0,
+        ),
+    ];
   }
 
   List<Brand> brandsForCategory(String categoryId) {
@@ -748,12 +737,14 @@ class CatalogController extends ChangeNotifier {
       pipeItems,
       materialImagesByName: materialImages,
       configuredTypes: typesByCategory[pipesCategoryId] ?? const [],
+      configuredSubCategories: categoryById(pipesCategoryId)?.subCategories ?? const [],
       pipesOnly: false,
     );
     var nextElectricalTree = CatalogApiMapper.toElectricalsCatalog(
       electricalItems,
       materialImagesByName: materialImages,
       configuredTypes: typesByCategory[electricalCategoryId] ?? const [],
+      configuredSubCategories: categoryById(electricalCategoryId)?.subCategories ?? const [],
     );
 
     final nextCategoryCatalogs = <String, PipesFittingCatalog>{};
@@ -768,6 +759,7 @@ class CatalogController extends ChangeNotifier {
         categoryItems,
         categoryLabel: category.name,
         configuredTypes: typesByCategory[category.id] ?? const [],
+        configuredSubCategories: category.subCategories,
         pipesOnly: false,
       );
     }
@@ -810,8 +802,11 @@ class CatalogController extends ChangeNotifier {
       ..sort((a, b) => a.key.compareTo(b.key));
     final nextToken = [
       productToken,
+      for (final category in _categories)
+        for (final sub in category.subCategories)
+          '${category.id}:${sub.id}:${sub.name}:${sub.imageUrl}',
       for (final entry in typeToken)
-        '${entry.key}:${entry.value.map((type) => '${type.id},${type.name},${type.sortOrder},${type.imageUrl ?? ''}').join(';')}',
+        '${entry.key}:${entry.value.map((type) => '${type.id},${type.name},${type.sortOrder},${type.imageUrl},${type.subCategoryIds.join(",")}').join(';')}',
     ].join('||');
 
     if (nextToken == _apiSyncToken && _apiVariants.isNotEmpty) {
@@ -850,6 +845,15 @@ class CatalogController extends ChangeNotifier {
   }
 
   List<Brand> _brandsFromVariants() {
+    // Some catalog rows use a name-derived ID instead of the API brand ID.
+    final logosById = <String, String>{};
+    final logosByName = <String, String>{};
+    for (final brand in _homeBrands) {
+      final logo = brand.logoUrl?.trim();
+      if (logo == null || logo.isEmpty) continue;
+      logosById[brand.id] = logo;
+      logosByName[brand.name.trim().toLowerCase()] = logo;
+    }
     final map = <String, Brand>{};
     for (final variant in _apiVariants) {
       map.putIfAbsent(
@@ -871,6 +875,9 @@ class CatalogController extends ChangeNotifier {
         abbreviation: brand.abbreviation,
         color: brand.color,
         productCount: count,
+        logoAsset: logosById[brand.id] ??
+            logosByName[brand.name.trim().toLowerCase()] ??
+            '',
       );
     }
     return map.values.toList()..sort((a, b) => a.name.compareTo(b.name));

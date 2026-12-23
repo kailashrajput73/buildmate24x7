@@ -68,9 +68,24 @@ abstract final class CatalogApiMapper {
   static Category categoryFromJson(Map<String, dynamic> json) {
     final name = json['name']?.toString().trim() ?? '';
     final productCount = _toInt(json['productCount']) ?? 0;
-    final subCategories = json['subCategories'] ?? json['subcategories'];
+    final categoryId = json['id']?.toString() ?? '';
+    final rows = json['subCategories'] ?? json['subcategories'];
+    final subs = <SubCategory>[];
+    if (rows is List) {
+      for (final row in rows.whereType<Map>()) {
+        final id = row['id']?.toString() ?? '';
+        final label = row['name']?.toString().trim() ?? '';
+        if (id.isEmpty) continue;
+        subs.add(SubCategory(
+          id: id,
+          categoryId: categoryId,
+          name: label,
+          imageUrl: _validImageUrl(row['imageUrl']?.toString()),
+        ));
+      }
+    }
     return Category(
-      id: json['id']?.toString() ?? '',
+      id: categoryId,
       name: name,
       icon: 'plumbing',
       itemCount: productCount,
@@ -79,13 +94,8 @@ abstract final class CatalogApiMapper {
       imageAsset: '',
       imageUrl: _validImageUrl(json['imageUrl']?.toString()),
       description: '',
-      subCategoryIds: subCategories is List
-          ? subCategories
-                .whereType<Map>()
-                .map((sub) => sub['id']?.toString() ?? '')
-                .where((id) => id.isNotEmpty)
-                .toList()
-          : const [],
+      subCategoryIds: subs.map((sub) => sub.id).toList(),
+      subCategories: subs.where((sub) => sub.name.isNotEmpty).toList(),
     );
   }
 
@@ -199,6 +209,7 @@ abstract final class CatalogApiMapper {
     List<ApiCatalogProduct> items, {
     Map<String, String> materialImagesByName = const {},
     List<ApiCatalogType> configuredTypes = const [],
+    List<SubCategory> configuredSubCategories = const [],
     String categoryLabel = pipesCategoryName,
     bool pipesOnly = true,
   }) {
@@ -210,23 +221,25 @@ abstract final class CatalogApiMapper {
 
     final typeImages = <String, String>{};
     final typeNamesById = <String, String>{};
+    final subNamesById = {
+      for (final sub in configuredSubCategories) sub.id: sub.name,
+    };
     final configuredByName = <String, ApiCatalogType>{};
     for (final type in configuredTypes) {
       typeNamesById[type.id] = type.name;
-      configuredByName[type.name.toLowerCase()] = type;
+      configuredByName[type.name] = type;
       nested.putIfAbsent(type.name, () => {});
       final url = _validImageUrl(type.imageUrl);
       if (url != null) typeImages[type.name] = url;
     }
     for (final item in pipeItems) {
-      final typeName = typeNamesById[item.typeId] ?? resolveType(item);
-      final configured = configuredByName[typeName.toLowerCase()];
-      final displayTypeName = configured?.name ?? typeName;
+      // Only IDs from this category can assign a product to a sidebar filter.
+      final displayTypeName = typeNamesById[item.typeId] ?? '';
       final typeImage = _validImageUrl(item.typeImageUrl);
       if (typeImage != null) {
         typeImages.putIfAbsent(displayTypeName, () => typeImage);
       }
-      final subName = resolveSubCategory(item);
+      final subName = subNamesById[item.subcategoryId] ?? '';
       final className = resolveClass(item);
       nested
           .putIfAbsent(displayTypeName, () => {})
@@ -235,34 +248,8 @@ abstract final class CatalogApiMapper {
           .add(_toPipesFittingProduct(item));
     }
 
-    final fallbackTypeOrder = const ['UPVC', 'PVC', 'CPVC', 'General'];
-    final typeNames = nested.keys.toList()..sort((a, b) {
-      final aConfig = configuredByName[a.toLowerCase()];
-      final bConfig = configuredByName[b.toLowerCase()];
-      if (aConfig != null && bConfig != null) {
-        final byOrder = aConfig.sortOrder.compareTo(bConfig.sortOrder);
-        if (byOrder != 0) return byOrder;
-        const tieOrder = {'UPVC': 0, 'CPVC': 1, 'PVC': 2};
-        final ai = tieOrder[a.toUpperCase()];
-        final bi = tieOrder[b.toUpperCase()];
-        if (ai != null || bi != null) {
-          if (ai == null) return 1;
-          if (bi == null) return -1;
-          if (ai != bi) return ai.compareTo(bi);
-        }
-        return a.compareTo(b);
-      }
-      if (aConfig != null) return -1;
-      if (bConfig != null) return 1;
-      if (configuredTypes.isNotEmpty) return a.compareTo(b);
-      final ai = fallbackTypeOrder.indexOf(a);
-      final bi = fallbackTypeOrder.indexOf(b);
-      if (ai == -1 && bi == -1) return a.compareTo(b);
-      if (ai == -1) return 1;
-      if (bi == -1) return -1;
-      return ai.compareTo(bi);
-    });
-
+    // Map insertion order follows the same types endpoint as the storefront.
+    final typeNames = nested.keys;
     final types = typeNames.map((typeName) {
       final subMap = nested[typeName]!;
       final subNames = subMap.keys.toList()..sort();
@@ -297,23 +284,30 @@ abstract final class CatalogApiMapper {
       );
       return PipesFittingType(
         type: typeName,
+        subCategoryIds: configuredByName[typeName]?.subCategoryIds ?? const {},
         subCategories: subCategories,
         imageUrl: typeImageUrl,
       );
     }).toList();
 
-    return PipesFittingCatalog(category: categoryLabel, types: types);
+    return PipesFittingCatalog(
+      category: categoryLabel,
+      types: types,
+      configuredSubCategories: configuredSubCategories,
+    );
   }
 
   static PipesFittingCatalog toElectricalsCatalog(
     List<ApiCatalogProduct> items, {
     Map<String, String> materialImagesByName = const {},
     List<ApiCatalogType> configuredTypes = const [],
+    List<SubCategory> configuredSubCategories = const [],
   }) {
     return toPipesFittingCatalog(
       filterElectricalItems(items),
       materialImagesByName: materialImagesByName,
       configuredTypes: configuredTypes,
+      configuredSubCategories: configuredSubCategories,
       categoryLabel: electricalCategoryName,
       pipesOnly: false,
     );
@@ -389,10 +383,7 @@ abstract final class CatalogApiMapper {
       categoryName: item.category.trim().isNotEmpty
           ? item.category.trim()
           : pipesCategoryName,
-      subCategoryId: item.subcategoryId ??
-          (isPipesCategory(item.category)
-              ? _subCategoryIdForType(typeName)
-              : ''),
+      subCategoryId: item.subcategoryId ?? '',
       subCategoryName: subCategoryName,
       description: productGroup ?? displayName,
       price: selling,
@@ -462,34 +453,10 @@ abstract final class CatalogApiMapper {
     };
   }
 
-  static String resolveType(ApiCatalogProduct item) {
-    final explicit = item.type?.trim();
-    if (explicit != null && explicit.isNotEmpty) {
-      return explicit.toUpperCase();
-    }
-    final hay =
-        '${item.productName ?? ''} ${item.name} ${item.productGroup ?? ''}'
-            .toUpperCase();
-    if (hay.contains('CPVC')) return 'CPVC';
-    if (hay.contains('UPVC')) return 'UPVC';
-    if (RegExp(r'\bPVC\b').hasMatch(hay)) return 'PVC';
-    return 'General';
-  }
+  static String resolveType(ApiCatalogProduct item) => item.type?.trim() ?? '';
 
-  static String resolveSubCategory(ApiCatalogProduct item) {
-    final sub = item.subcategory?.trim();
-    if (sub == null || sub.isEmpty) {
-      return isPipesCategory(item.category) ? 'Pipe' : 'Other';
-    }
-    if (sub.toLowerCase() == 'pipes') return 'Pipe';
-    // Title-case singular/plural labels from API.
-    if (sub.toLowerCase() == 'pipe') return 'Pipe';
-    if (sub.toLowerCase() == 'fitting' || sub.toLowerCase() == 'fittings') {
-      return 'Fitting';
-    }
-    if (sub.toLowerCase() == 'tubing') return 'Tubing';
-    return sub;
-  }
+  static String resolveSubCategory(ApiCatalogProduct item) =>
+      item.subcategory?.trim() ?? '';
 
   static String resolveClass(ApiCatalogProduct item) {
     final explicit = item.productClass?.trim();
@@ -505,16 +472,6 @@ abstract final class CatalogApiMapper {
     final productName = item.productName?.trim();
     if (productName != null && productName.isNotEmpty) return productName;
     return item.name.trim();
-  }
-
-  static String _subCategoryIdForType(String typeName) {
-    final slug = typeName
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-        .replaceAll(RegExp(r'^-+|-+$'), '');
-    if (slug.isEmpty) return 'sub-pipes-general';
-    return 'cat-pipes-tubing__$slug';
   }
 
   static String _brandIdFromName(String brandName) {

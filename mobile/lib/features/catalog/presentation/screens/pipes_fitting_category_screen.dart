@@ -763,50 +763,10 @@ class _PipesFittingCategoryScreenState
     PipesFittingCatalog catalog,
     String? typeName,
   ) {
-    final items = <_SubCatMeta>[];
-    final types = typeName == null
-        ? catalog.types
-        : catalog.types.where(
-            (type) => type.type.toLowerCase() == typeName.toLowerCase(),
-          );
-    for (final type in types) {
-      for (final sub in type.subCategories) {
-        final lower = sub.subCategory.toLowerCase();
-        if (!items.any((item) => item.name.toLowerCase() == lower)) {
-          String? url = sub.imageUrl;
-          if (url == null || url.isEmpty) {
-            for (final cls in sub.classes) {
-              for (final p in cls.products) {
-                if (p.imageUrl != null && p.imageUrl!.isNotEmpty) {
-                  url = p.imageUrl;
-                  break;
-                }
-              }
-              if (url != null && url.isNotEmpty) break;
-            }
-          }
-          items.add(_SubCatMeta(
-            name: sub.subCategory,
-            imageUrl: (url != null && url.isNotEmpty) ? url : null,
-          ));
-        }
-      }
-    }
-    items.sort((a, b) {
-      final order = _subCategoryDisplayOrder(a.name)
-          .compareTo(_subCategoryDisplayOrder(b.name));
-      if (order != 0) return order;
-      return a.name.compareTo(b.name);
-    });
-    return items;
-  }
-
-  /// Pipe before Fitting; other sub-categories follow alphabetically.
-  static int _subCategoryDisplayOrder(String name) {
-    final lower = name.toLowerCase();
-    if (lower == 'pipe' || lower == 'pipes') return 0;
-    if (lower == 'fitting' || lower == 'fittings') return 1;
-    return 2;
+    return [
+      for (final sub in catalog.sidebarSubCategories(typeName))
+        _SubCatMeta(name: sub.name, imageUrl: sub.imageUrl),
+    ];
   }
 
   List<_CategoryProductGroup> _groupsForSection(
@@ -1341,29 +1301,23 @@ class _PipesFittingCategoryScreenState
       });
     }
 
-    if (_isDynamicCategory) {
-      if (_selectedType != null &&
-          catalog.typeByName(_selectedType!) == null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          setState(() {
-            _selectedType = null;
-            _subCategory = null;
-            _selectedSpecifications.clear();
-          });
+    final staleType = _selectedType != null &&
+        catalog.typeByName(_selectedType!) == null;
+    if (staleType ||
+        (_subCategory != null &&
+            !catalog.sidebarSubCategories(_selectedType)
+                .any((sub) => sub.name == _subCategory))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          if (staleType) _selectedType = null;
+          _subCategory = null;
+          _selectedSpecifications.clear();
         });
-      } else if (_subCategory != null &&
-          !_subCategoryItems(catalog, _selectedType).any((item) =>
-              item.name.toLowerCase() == _subCategory!.toLowerCase())) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
-          setState(() {
-            _subCategory = null;
-            _selectedSpecifications.clear();
-          });
-        });
-      }
+      });
+    }
 
+    if (_isDynamicCategory) {
       final staleSpecifications = _selectedSpecifications.entries
           .where((entry) =>
               !_specificationValues(catalog, entry.key).contains(entry.value))
@@ -1389,16 +1343,15 @@ class _PipesFittingCategoryScreenState
     );
     final sections = [
       _allSection,
-      for (final type in catalog.types)
-        if (!_isDynamicCategory || type.type.trim().toLowerCase() != 'general')
-          _CatSectionMeta(
-            typeName: type.type,
-            label: type.type,
-            imageUrl: catalogCtrl.pipeTypeSidebarImageUrl(
-              type.type,
-              catalogFallbackUrl: type.resolvedImageUrl,
-            ),
+      for (final type in catalog.sidebarTypes)
+        _CatSectionMeta(
+          typeName: type.type,
+          label: type.type,
+          imageUrl: catalogCtrl.pipeTypeSidebarImageUrl(
+            type.type,
+            catalogFallbackUrl: type.resolvedImageUrl,
           ),
+        ),
     ];
     final subCategoryItems = _subCategoryItems(catalog, _selectedType);
 
@@ -2364,8 +2317,10 @@ class _CategorySidebarState extends State<_CategorySidebar> {
                 selected: widget.selectedType == null,
                 onTap: () => widget.onSectionSelected(null),
               ),
-              const SizedBox(height: AppSpacing.space3),
-              const _SidebarSectionLabel(label: 'Type'),
+              if (typeMetas.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.space3),
+                const _SidebarSectionLabel(label: 'Type'),
+              ],
               for (final meta in typeMetas)
                 _SidebarImageTile(
                   label: meta.label,
@@ -2375,7 +2330,7 @@ class _CategorySidebarState extends State<_CategorySidebar> {
                   imageUrl: meta.imageUrl,
                   isType: true,
                 ),
-              if (widget.selectedType != null) ...[
+              if (widget.subCategories.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.space3),
                 const _SidebarSectionLabel(label: 'Sub-category'),
                 _SidebarAllRow(
