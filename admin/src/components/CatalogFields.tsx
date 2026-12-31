@@ -15,6 +15,8 @@ export default function CatalogFields({ value, categoryId, onChange }: { value?:
     <Field label="Color"><Input value={f.color ?? ''} maxLength={60} onChange={e => set({ color: e.target.value })} /></Field>
     <Field label="Series" hint="e.g. Piano, Stylo, Nexy"><Input value={f.series ?? ''} maxLength={120} onChange={e => set({ series: e.target.value })} /></Field>
     <Field label="Current rating"><Select value={f.currentRating ?? ''} onChange={e => set({ currentRating: (e.target.value || null) as Fields['currentRating'] })}><option value="">None</option><option value="volt">Volt</option><option value="watt">Watt</option><option value="amp">Amp</option></Select></Field>
+    <Field label="Trap Type"><Input value={f.trapType ?? ''} maxLength={120} onChange={e => set({ trapType: e.target.value })} /></Field>
+    <Field label="Trap Size"><Input value={f.trapSize ?? ''} maxLength={120} onChange={e => set({ trapSize: e.target.value })} /></Field>
     <Field label="Pack Size" hint="Base units in one full package"><Input type="number" min="0.001" step="0.001" value={f.packSize ?? ''} onChange={e => set({ packSize: e.target.value ? Number(e.target.value) : undefined })} /></Field>
     <Field label="MRP Pkg" hint="Leave empty to calculate piece MRP × Pack Size"><Input type="number" min="0.01" step="0.01" value={f.packMrp ?? ''} onChange={e => set({ packMrp: e.target.value ? Number(e.target.value) : undefined })} /></Field>
     <Field label="Box discount type"><Select value={f.boxDiscountType} onChange={e => set({ boxDiscountType: e.target.value as Fields['boxDiscountType'], boxDiscountValue: 0 })}><option>None</option><option>Percentage</option><option>Fixed</option></Select></Field>

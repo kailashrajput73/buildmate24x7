@@ -1,5 +1,5 @@
 'use client';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import styled from 'styled-components';
 import { StorefrontHeader } from '../StorefrontHeader';
 import { StorefrontFooter } from '../StorefrontFooter';
@@ -45,10 +45,10 @@ export const PageSubtitle = styled.p`
  * Standard page chrome: the navy storefront header, the page, and the footer. Used by every page that does not
  * have its own app bar (the pages ported from the kit keep theirs).
  */
-export function SitePage({ children }: { children: ReactNode }) {
+export function SitePage({ children, search }: { children: ReactNode; search?: { value: string; onChange: (value: string) => void; loading?: boolean; inputRef?: RefObject<HTMLInputElement> } }) {
   return (
     <Shell>
-      <StorefrontHeader />
+      <StorefrontHeader search={search} />
       <Main>{children}</Main>
       <StorefrontFooter />
     </Shell>

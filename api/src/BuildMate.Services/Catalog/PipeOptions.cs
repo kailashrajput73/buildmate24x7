@@ -20,7 +20,13 @@ public static class PipeOptions
         return "Not specified";
     }
 
-    public static string NormalizeSearch(string value) => Regex.Replace(value.Trim(), @"(?<=\d)(?=[a-zA-Z])|(?<=[a-zA-Z])(?=\d)", " ");
+    public static string NormalizeSearch(string value)
+    {
+        // Commas, dashes, slashes and other punctuation separate search words. Keep decimal points,
+        // then separate joined measurement labels such as 20mm and SDR11.
+        var separated = Regex.Replace(value.Trim(), @"[^\p{L}\p{N}.]+", " ");
+        return Regex.Replace(separated, @"(?<=\d)(?=[a-zA-Z])|(?<=[a-zA-Z])(?=\d)", " ");
+    }
 
     public static List<VariantAxisDto> Axes(Product current, IReadOnlyList<Product> members)
     {

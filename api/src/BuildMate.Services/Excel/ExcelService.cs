@@ -98,14 +98,28 @@ public class ExcelService : IExcelService
     {
             new ExcelColumn<ProductAdminDto>("Code", p => p.Code),
             new ExcelColumn<ProductAdminDto>("Name", p => p.Name),
+            new ExcelColumn<ProductAdminDto>("product_family", p => p.Catalog?.ProductFamily ?? p.VariantFamily),
             new ExcelColumn<ProductAdminDto>("Category", p => p.CategoryName),
+            new ExcelColumn<ProductAdminDto>("Type", p => p.Catalog?.TypeName),
             new ExcelColumn<ProductAdminDto>("Sub-Category", p => p.SubCategoryName),
             new ExcelColumn<ProductAdminDto>("Brand", p => p.BrandName),
+            new ExcelColumn<ProductAdminDto>("Class", p => p.Catalog?.Class),
             new ExcelColumn<ProductAdminDto>("Unit", p => p.Unit),
+            new ExcelColumn<ProductAdminDto>("Size", p => p.Catalog?.Size),
+            new ExcelColumn<ProductAdminDto>("Length", p => p.Catalog?.Length),
             new ExcelColumn<ProductAdminDto>("HSN", p => p.HsnCode),
             new ExcelColumn<ProductAdminDto>("GST %", p => p.GstRate),
             new ExcelColumn<ProductAdminDto>("MRP", p => p.Mrp, "#,##0.00"),
             new ExcelColumn<ProductAdminDto>("List Price", p => p.ListPrice, "#,##0.00"),
+            new ExcelColumn<ProductAdminDto>("Module", p => p.Catalog?.Module),
+            new ExcelColumn<ProductAdminDto>("Color", p => p.Catalog?.Color),
+            new ExcelColumn<ProductAdminDto>("Series", p => p.Catalog?.Series),
+            new ExcelColumn<ProductAdminDto>("Current Rating", p => p.Catalog?.CurrentRating),
+            new ExcelColumn<ProductAdminDto>("Trap Type", p => p.Catalog?.TrapType),
+            new ExcelColumn<ProductAdminDto>("Trap Size", p => p.Catalog?.TrapSize),
+            new ExcelColumn<ProductAdminDto>("Pack Size", p => p.Catalog?.PackSize),
+            new ExcelColumn<ProductAdminDto>("MRP Pkg", p => p.Catalog?.PackMrp),
+            new ExcelColumn<ProductAdminDto>("Image URL", p => string.Join(", ", p.ImageUrls)),
             new ExcelColumn<ProductAdminDto>("Partner Discount %", p => p.PartnerDiscountPercent),
             new ExcelColumn<ProductAdminDto>("Retail Discount %", p => p.RetailDiscountPercent),
             new ExcelColumn<ProductAdminDto>("Reward Points / Unit", p => p.RewardPointsPerUnit),
@@ -119,30 +133,18 @@ public class ExcelService : IExcelService
             new ExcelColumn<ProductAdminDto>("Show On Web", p => p.ShowOnWeb),
             new ExcelColumn<ProductAdminDto>("Show On App", p => p.ShowOnApp),
             new ExcelColumn<ProductAdminDto>("Description", p => p.Description),
-            new ExcelColumn<ProductAdminDto>("Image URL", p => string.Join(", ", p.ImageUrls)),
+            new ExcelColumn<ProductAdminDto>("Specs", p => string.Join("; ", p.Specs)),
             new ExcelColumn<ProductAdminDto>("Variant Family", p => p.VariantFamily),
             new ExcelColumn<ProductAdminDto>("Variant Label", p => p.VariantLabel),
-            new ExcelColumn<ProductAdminDto>("Specs", p => string.Join("; ", p.Specs)),
-            new ExcelColumn<ProductAdminDto>("Stock", p => p.StockQty),
-            new ExcelColumn<ProductAdminDto>("Reserved", p => p.ReservedQty),
-            new ExcelColumn<ProductAdminDto>("Rack", p => string.Join(", ", p.RackLocations)),
             new ExcelColumn<ProductAdminDto>("Purchase Discount %", p => null),
             new ExcelColumn<ProductAdminDto>("Product ID", p => p.Id),
             new ExcelColumn<ProductAdminDto>("Family ID", p => p.Catalog?.FamilyId),
-            new ExcelColumn<ProductAdminDto>("Type", p => p.Catalog?.TypeName),
-            new ExcelColumn<ProductAdminDto>("Class", p => p.Catalog?.Class),
-            new ExcelColumn<ProductAdminDto>("product_family", p => p.Catalog?.ProductFamily ?? p.VariantFamily),
-            new ExcelColumn<ProductAdminDto>("Size", p => p.Catalog?.Size),
-            new ExcelColumn<ProductAdminDto>("Length", p => p.Catalog?.Length),
-            new ExcelColumn<ProductAdminDto>("Pack Size", p => p.Catalog?.PackSize),
-            new ExcelColumn<ProductAdminDto>("MRP Pkg", p => p.Catalog?.PackMrp),
             new ExcelColumn<ProductAdminDto>("Box Discount Type", p => p.Catalog?.BoxDiscountType),
             new ExcelColumn<ProductAdminDto>("Box Discount Value", p => p.Catalog?.BoxDiscountValue),
             new ExcelColumn<ProductAdminDto>("Family Image URL", p => p.Catalog?.FamilyImageUrl),
-            new ExcelColumn<ProductAdminDto>("Module", p => p.Catalog?.Module),
-            new ExcelColumn<ProductAdminDto>("Color", p => p.Catalog?.Color),
-            new ExcelColumn<ProductAdminDto>("Series", p => p.Catalog?.Series),
-            new ExcelColumn<ProductAdminDto>("Current Rating", p => p.Catalog?.CurrentRating)
+            new ExcelColumn<ProductAdminDto>("Stock", p => p.StockQty),
+            new ExcelColumn<ProductAdminDto>("Reserved", p => p.ReservedQty),
+            new ExcelColumn<ProductAdminDto>("Rack", p => string.Join(", ", p.RackLocations))
     };
 
     public byte[] Template(string kind)
@@ -169,6 +171,36 @@ public class ExcelService : IExcelService
                 break;
             default:
                 throw new AppException("Unknown template.");
+        }
+        if (kind.Equals("products", StringComparison.OrdinalIgnoreCase))
+        {
+            // Keep the example row attached to its column names when the product-sheet order changes.
+            sample = headers.Select<string, object?>(header => header switch
+            {
+                "Code" => "C1115CKG",
+                "Name" => "Example CPVC Coupler",
+                "product_family" => "Example CPVC Coupler",
+                "Category" => "Pipes & Fittings",
+                "Sub-Category" => "CPVC Fittings",
+                "Brand" => "Example Brand",
+                "Class" => "SDR 11",
+                "Unit" => "pcs",
+                "Size" => "15 mm",
+                "HSN" => "39174000",
+                "GST %" => 18,
+                "MRP" or "List Price" => 7.42m,
+                "Image URL" => "https://example.com/coupler.png",
+                "Reorder Level" => 500,
+                "Sequence" => 1,
+                "Aliases (comma separated)" => "socket, coupling",
+                "Active" or "Show On Web" or "Show On App" => "Yes",
+                "Description" => "Example CPVC coupler, class SDR 11, size 15 mm.",
+                "Specs" => "Material: CPVC; SDR: SDR 11; Size: 15 mm",
+                "Variant Family" => "Example CPVC Coupler",
+                "Variant Label" => "15 mm",
+                "Box Discount Type" => "None",
+                _ => null
+            }).ToArray();
         }
         for (var i = 0; i < headers.Length; i++)
         {
@@ -436,7 +468,9 @@ public class ExcelService : IExcelService
                     sheet.Has("Module") ? sheet.Str(r, "Module") : p.Module,
                     sheet.Has("Color") ? sheet.Str(r, "Color") : p.Color,
                     sheet.Has("Series") ? sheet.Str(r, "Series") : p.Series,
-                    sheet.Has("Current Rating") ? sheet.Str(r, "Current Rating") : p.CurrentRating);
+                    sheet.Has("Current Rating") ? sheet.Str(r, "Current Rating") : p.CurrentRating,
+                    sheet.Has("Trap Type") ? sheet.Str(r, "Trap Type") : p.TrapType,
+                    sheet.Has("Trap Size") ? sheet.Str(r, "Trap Size") : p.TrapSize);
                 await CatalogStructure.ApplyAsync(_db, p, data, ct);
                 p.ImageUrls = p.ImageUrls.Select(u => CatalogStructure.ImageUrl(u)!).ToList();
                 if (sheet.Has("Family Image URL") && p.CatalogFamily != null)

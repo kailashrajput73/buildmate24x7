@@ -38,10 +38,10 @@ public class CatalogFacetsController : ControllerBase
         static List<Facet> Sort(List<Facet> items) => items.OrderBy(x => CatalogMeasure.Parse(x.Value)?.Dimension).ThenBy(x => CatalogMeasure.Parse(x.Value)?.NormalizedValue ?? decimal.MaxValue).ThenBy(x => x.Value).ToList();
         // Module / Color / Series / Current Rating: one list per attribute that at least one product has (others are left out,
         // so the shop shows no empty filter). Same value in other letter case = one entry.
-        var combos = await q.Where(p => p.Module != null || p.Color != null || p.Series != null || p.CurrentRating != null)
-            .GroupBy(p => new { p.Module, p.Color, p.Series, p.CurrentRating })
-            .Select(g => new { g.Key.Module, g.Key.Color, g.Key.Series, g.Key.CurrentRating, Count = g.Count() }).ToListAsync(ct);
-        var rows = combos.Select(c => (Product: new Domain.Entities.Product { Module = c.Module, Color = c.Color, Series = c.Series, CurrentRating = c.CurrentRating }, c.Count)).ToList();
+        var combos = await q.Where(p => p.Module != null || p.Color != null || p.Series != null || p.CurrentRating != null || p.TrapType != null || p.TrapSize != null)
+            .GroupBy(p => new { p.Module, p.Color, p.Series, p.CurrentRating, p.TrapType, p.TrapSize })
+            .Select(g => new { g.Key.Module, g.Key.Color, g.Key.Series, g.Key.CurrentRating, g.Key.TrapType, g.Key.TrapSize, Count = g.Count() }).ToListAsync(ct);
+        var rows = combos.Select(c => (Product: new Domain.Entities.Product { Module = c.Module, Color = c.Color, Series = c.Series, CurrentRating = c.CurrentRating, TrapType = c.TrapType, TrapSize = c.TrapSize }, c.Count)).ToList();
         var attributes = ProductAttributes.All
             .Select(a => new AttributeFacet(a.Key, a.Name, rows.Select(r => (Value: a.Value(r.Product), r.Count)).Where(r => r.Value != null)
                 .GroupBy(r => r.Value!.ToLowerInvariant()).Select(g => new Facet(g.Min(x => x.Value)!, g.Sum(x => x.Count)))

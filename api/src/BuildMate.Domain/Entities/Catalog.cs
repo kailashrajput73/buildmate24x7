@@ -67,6 +67,10 @@ public class Product : AuditableEntity
     public string? Series { get; set; }
     /// <summary>Current rating unit: "volt", "watt" or "amp" only (see <c>ProductAttributes.CurrentRatings</c>). Null = not set.</summary>
     public string? CurrentRating { get; set; }
+    /// <summary>Trap type supplied by the catalogue sheet.</summary>
+    public string? TrapType { get; set; }
+    /// <summary>Trap size supplied by the catalogue sheet.</summary>
+    public string? TrapSize { get; set; }
     public decimal? LengthValue { get; set; }
     public string? LengthUnit { get; set; }
     public decimal? LengthNormalized { get; set; }

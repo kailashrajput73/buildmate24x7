@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { useNavigate } from '@/ui/router';
 import { api } from '@/lib/api';
 import { useSession } from '../../session/SessionContext';
@@ -14,6 +14,7 @@ import {
   BrandText,
   BrandName,
   SearchPill,
+  SearchInputShell,
   HeaderActions,
   AccountButton,
   CartButton,
@@ -31,17 +32,22 @@ interface StorefrontHeaderProps {
   webOnly?: boolean;
   /** Sticks to the top of the viewport (off for fixed-height shells that scroll inside). */
   sticky?: boolean;
+  /** Turns the navigation pill into the active search input for the search page. */
+  search?: { value: string; onChange: (value: string) => void; loading?: boolean; inputRef?: RefObject<HTMLInputElement> };
+  /** Keeps the current category when search is opened from a category page. */
+  searchCategoryId?: number;
 }
 
 /**
  * The app-wide web header: navy bar with the BuildMate brand, search, account
  * rewards, cart, wishlist and notifications. Every web page renders this one so the chrome stays identical.
  */
-export function StorefrontHeader({ webOnly, sticky = true }: StorefrontHeaderProps) {
+export function StorefrontHeader({ webOnly, sticky = true, search, searchCategoryId }: StorefrontHeaderProps) {
   const navigate = useNavigate();
   const { items } = useCart();
   const { isLoggedIn, isPartner, user, ready } = useSession();
   const count = items.length;
+  const searchHref = searchCategoryId == null ? AppRoutes.search : `${AppRoutes.search}?categoryId=${searchCategoryId}`;
   const saved = useWishlist().length;
   // Unread notifications for a signed-in customer or partner (the kit showed a fixed demo number).
   const [unread, setUnread] = useState(0);
@@ -72,10 +78,18 @@ export function StorefrontHeader({ webOnly, sticky = true }: StorefrontHeaderPro
             </BrandName>
           </BrandText>
         </Brand>
-        <SearchPill type="button" onClick={() => navigate(AppRoutes.search)}>
-          <span>{_searchPlaceholder}</span>
-          <i className="pi pi-search" aria-hidden />
-        </SearchPill>
+        {search ? (
+          <SearchInputShell>
+            <i className={search.loading ? 'pi pi-spin pi-spinner' : 'pi pi-search'} aria-hidden />
+            <input ref={search.inputRef} type="search" value={search.value} placeholder={_searchPlaceholder}
+              aria-label="Search products" onChange={(event) => search.onChange(event.target.value)} />
+          </SearchInputShell>
+        ) : (
+          <SearchPill type="button" onClick={() => navigate(searchHref)}>
+            <span>{_searchPlaceholder}</span>
+            <i className="pi pi-search" aria-hidden />
+          </SearchPill>
+        )}
         <HeaderActions>
           <AccountButton type="button" onClick={() => navigate(isLoggedIn || !ready ? AppRoutes.profile : AppRoutes.login)}>
             <i className="pi pi-user" aria-hidden />

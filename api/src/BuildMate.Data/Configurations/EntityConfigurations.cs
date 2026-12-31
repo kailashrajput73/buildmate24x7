@@ -55,6 +55,8 @@ public class ProductConfig : IEntityTypeConfiguration<Product>
         e.Property(x => x.Color).HasMaxLength(60);
         e.Property(x => x.Series).HasMaxLength(120);
         e.Property(x => x.CurrentRating).HasMaxLength(10);
+        e.Property(x => x.TrapType).HasMaxLength(120);
+        e.Property(x => x.TrapSize).HasMaxLength(120);
         // Allowed values (volt / watt / amp) are also enforced in the database by ck_products_current_rating (CatalogColumns20261117).
         e.Property(x => x.SizeUnit).HasMaxLength(40);
         e.Property(x => x.LengthUnit).HasMaxLength(40);

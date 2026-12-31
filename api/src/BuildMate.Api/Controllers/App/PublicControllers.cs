@@ -90,7 +90,7 @@ public class CatalogController : ControllerBase
     public Task<List<GroupRefDto>> Groups(CancellationToken ct) => _catalog.GroupsAsync(ct);
 
     [HttpGet("products")]
-    public Task<PagedResult<ProductCardDto>> Products([FromQuery] CatalogQuery q, CancellationToken ct) => _catalog.SearchAsync(q, V, ct);
+    public Task<PagedResult<ProductCardDto>> Products([FromQuery] CatalogQuery query, CancellationToken ct) => _catalog.SearchAsync(query, V, ct);
 
     [HttpGet("products/{id:long}")]
     public Task<ProductDetailDto> Product(long id, CancellationToken ct) => _catalog.GetAsync(id, V, ct);

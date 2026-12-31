@@ -188,12 +188,24 @@ public class CatalogService : ICatalogService
         var pattern = WholeWord(word);
         var brandStart = "^" + pattern[2..];
         return q.Where(p => Regex.IsMatch(p.Name, pattern, RegexOptions.IgnoreCase) || Regex.IsMatch(p.Code, pattern, RegexOptions.IgnoreCase)
+                            || (p.Barcode != null && Regex.IsMatch(p.Barcode, pattern, RegexOptions.IgnoreCase))
                             || Regex.IsMatch(p.Brand.Name, brandStart, RegexOptions.IgnoreCase)
                             || (((p.VariantFamily != null && Regex.IsMatch(p.VariantFamily, pattern, RegexOptions.IgnoreCase))
                                  || (p.CatalogFamily != null && Regex.IsMatch(p.CatalogFamily.Name, pattern, RegexOptions.IgnoreCase))
                                  || (p.ProductType != null && Regex.IsMatch(p.ProductType.Name, pattern, RegexOptions.IgnoreCase))
                                  || (p.ProductClass != null && Regex.IsMatch(p.ProductClass, pattern, RegexOptions.IgnoreCase))
-                                 || (p.Size != null && Regex.IsMatch(p.Size, pattern, RegexOptions.IgnoreCase)))
+                                 || (p.Size != null && Regex.IsMatch(p.Size, pattern, RegexOptions.IgnoreCase))
+                                 || (p.Length != null && Regex.IsMatch(p.Length, pattern, RegexOptions.IgnoreCase))
+                                 || (p.VariantLabel != null && Regex.IsMatch(p.VariantLabel, pattern, RegexOptions.IgnoreCase))
+                                 || (p.Module != null && Regex.IsMatch(p.Module, pattern, RegexOptions.IgnoreCase))
+                                 || (p.Color != null && Regex.IsMatch(p.Color, pattern, RegexOptions.IgnoreCase))
+                                 || (p.Series != null && Regex.IsMatch(p.Series, pattern, RegexOptions.IgnoreCase))
+                                 || (p.CurrentRating != null && Regex.IsMatch(p.CurrentRating, pattern, RegexOptions.IgnoreCase))
+                                 || (p.TrapType != null && Regex.IsMatch(p.TrapType, pattern, RegexOptions.IgnoreCase))
+                                 || (p.TrapSize != null && Regex.IsMatch(p.TrapSize, pattern, RegexOptions.IgnoreCase))
+                                 || (p.HsnCode != null && Regex.IsMatch(p.HsnCode, pattern, RegexOptions.IgnoreCase))
+                                 || Regex.IsMatch(p.Unit, pattern, RegexOptions.IgnoreCase)
+                                 || (p.CatalogFamily != null && Regex.IsMatch(p.CatalogFamily.Key, pattern, RegexOptions.IgnoreCase)))
                                 && q.Any(n => n.CategoryId == p.CategoryId
                                               && (Regex.IsMatch(n.Name, pattern, RegexOptions.IgnoreCase) || Regex.IsMatch(n.Code, pattern, RegexOptions.IgnoreCase)
                                                   || Regex.IsMatch(n.Brand.Name, brandStart, RegexOptions.IgnoreCase)))));
@@ -207,37 +219,75 @@ public class CatalogService : ICatalogService
                             || (p.CatalogFamily != null && Regex.IsMatch(p.CatalogFamily.Name, pattern, RegexOptions.IgnoreCase))
                             || (p.ProductType != null && Regex.IsMatch(p.ProductType.Name, pattern, RegexOptions.IgnoreCase))
                             || (p.ProductClass != null && Regex.IsMatch(p.ProductClass, pattern, RegexOptions.IgnoreCase))
-                            || (p.Size != null && Regex.IsMatch(p.Size, pattern, RegexOptions.IgnoreCase)));
+                            || (p.Size != null && Regex.IsMatch(p.Size, pattern, RegexOptions.IgnoreCase))
+                            || (p.Length != null && Regex.IsMatch(p.Length, pattern, RegexOptions.IgnoreCase))
+                            || (p.VariantLabel != null && Regex.IsMatch(p.VariantLabel, pattern, RegexOptions.IgnoreCase))
+                            || (p.Module != null && Regex.IsMatch(p.Module, pattern, RegexOptions.IgnoreCase))
+                            || (p.Color != null && Regex.IsMatch(p.Color, pattern, RegexOptions.IgnoreCase))
+                            || (p.Series != null && Regex.IsMatch(p.Series, pattern, RegexOptions.IgnoreCase))
+                            || (p.CurrentRating != null && Regex.IsMatch(p.CurrentRating, pattern, RegexOptions.IgnoreCase))
+                            || (p.TrapType != null && Regex.IsMatch(p.TrapType, pattern, RegexOptions.IgnoreCase))
+                            || (p.TrapSize != null && Regex.IsMatch(p.TrapSize, pattern, RegexOptions.IgnoreCase))
+                            || (p.HsnCode != null && Regex.IsMatch(p.HsnCode, pattern, RegexOptions.IgnoreCase))
+                            || Regex.IsMatch(p.Unit, pattern, RegexOptions.IgnoreCase)
+                            || (p.CatalogFamily != null && Regex.IsMatch(p.CatalogFamily.Key, pattern, RegexOptions.IgnoreCase))
+                            || Regex.IsMatch(p.BoxDiscountType, pattern, RegexOptions.IgnoreCase));
+    }
+
+    private static IQueryable<Product> IncludeNumericMatches(IQueryable<Product> textMatches, IQueryable<Product> all, string word)
+    {
+        if (!decimal.TryParse(word, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value))
+            return textMatches;
+        var hasId = long.TryParse(word, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var id);
+        return textMatches.Union(all.Where(p =>
+            p.Mrp == value || p.ListPrice == value || p.GstRate == value || p.PartnerDiscountPercent == value
+            || p.RetailDiscountPercent == value || p.RewardPointsPerUnit == value || p.ReorderLevel == value
+            || p.PackSize == value || p.PackMrp == value || p.BoxDiscountValue == value
+            || (hasId && (p.Id == id || p.CatalogFamilyId == id || p.Sequence == id))));
     }
 
     private static IQueryable<Product> Matches(IQueryable<Product> q, string word, int tier)
     {
-        if (tier == 0) return WholeWordMatches(q, word);
-        if (tier == 1) return ClassifiedMatches(q, word);
+        if (tier == 0) return IncludeNumericMatches(WholeWordMatches(q, word), q, word);
+        if (tier == 1) return IncludeNumericMatches(ClassifiedMatches(q, word), q, word);
         if (tier == 2)
         {
             var pattern = WholeWord(word);
-            return q.Where(p => p.SubCategory != null && Regex.IsMatch(p.SubCategory.Name, pattern, RegexOptions.IgnoreCase));
+            return IncludeNumericMatches(q.Where(p => p.SubCategory != null && Regex.IsMatch(p.SubCategory.Name, pattern, RegexOptions.IgnoreCase)), q, word);
         }
         var like = Like(word);
         tier -= 3;
-        return q.Where(p => EF.Functions.ILike(p.Name, like) || EF.Functions.ILike(p.Code, like)
+        var matches = q.Where(p => EF.Functions.ILike(p.Name, like) || EF.Functions.ILike(p.Code, like)
+                     || (p.Barcode != null && EF.Functions.ILike(p.Barcode, like))
                      || (p.VariantFamily != null && EF.Functions.ILike(p.VariantFamily, like))
                      || (p.CatalogFamily != null && EF.Functions.ILike(p.CatalogFamily.Name, like))
+                     || (p.CatalogFamily != null && EF.Functions.ILike(p.CatalogFamily.Key, like))
+                     || (p.VariantLabel != null && EF.Functions.ILike(p.VariantLabel, like))
                      || (p.SubCategory != null && EF.Functions.ILike(p.SubCategory.Name, like))
                      || (p.ProductClass != null && EF.Functions.ILike(p.ProductClass, like))
                      || (p.Size != null && EF.Functions.ILike(p.Size, like))
+                     || (p.Length != null && EF.Functions.ILike(p.Length, like))
+                     || (p.Module != null && EF.Functions.ILike(p.Module, like))
+                     || (p.Color != null && EF.Functions.ILike(p.Color, like))
+                     || (p.Series != null && EF.Functions.ILike(p.Series, like))
+                     || (p.CurrentRating != null && EF.Functions.ILike(p.CurrentRating, like))
+                     || (p.TrapType != null && EF.Functions.ILike(p.TrapType, like))
+                     || (p.TrapSize != null && EF.Functions.ILike(p.TrapSize, like))
+                     || (p.HsnCode != null && EF.Functions.ILike(p.HsnCode, like))
+                     || EF.Functions.ILike(p.Unit, like)
                      || (tier >= 1 && ((p.ProductType != null && EF.Functions.ILike(p.ProductType.Name, like))
                                        || EF.Functions.ILike(p.Brand.Name, like)))
                      || (tier >= 2 && (p.Aliases.Any(a => EF.Functions.ILike(a.Alias, like))
                                        || p.Translations.Any(t => EF.Functions.ILike(t.Name, like))))
                      || (tier >= 3 && (EF.Functions.ILike(p.Category.Name, like)
+                                       || (p.Description != null && EF.Functions.ILike(p.Description, like))
                                        || p.Specs.Any(s => EF.Functions.ILike(s, like)))));
+        return IncludeNumericMatches(matches, q, word);
     }
 
     public async Task<PagedResult<ProductCardDto>> SearchAsync(CatalogQuery q, Viewer v, CancellationToken ct = default)
     {
-        var query = CatalogStructure.Filter(Visible(v), q.TypeId, q.Class, q.FamilyId, q.Size, q.Length, q.Module, q.Color, q.Series, q.CurrentRating);
+        var query = CatalogStructure.Filter(Visible(v), q.TypeId, q.Class, q.FamilyId, q.Size, q.Length, q.Module, q.Color, q.Series, q.CurrentRating, q.TrapType, q.TrapSize);
         if (q.CategoryId != null) query = query.Where(p => p.CategoryId == q.CategoryId);
         if (q.SubCategoryId != null) query = query.Where(p => p.SubCategoryId == q.SubCategoryId);
         if (q.BrandId != null) query = query.Where(p => p.BrandId == q.BrandId);

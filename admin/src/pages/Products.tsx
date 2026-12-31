@@ -17,7 +17,7 @@ export default function Products() {
   const { can } = useAuth()
   const [importing, setImporting] = useState(false)
   const [createMasters, setCreateMasters] = useState(false)
-  const [f, set] = useUrlState({ search: '', categoryId: '', typeId: '', subCategoryId: '', class: '', familyId: '', size: '', length: '', module: '', color: '', series: '', currentRating: '', brandId: '', groupId: '', isActive: '', lowStockOnly: false, movement: '', sort: '', page: 1 })
+  const [f, set] = useUrlState({ search: '', categoryId: '', typeId: '', subCategoryId: '', class: '', familyId: '', size: '', length: '', module: '', color: '', series: '', currentRating: '', trapType: '', trapSize: '', brandId: '', groupId: '', isActive: '', lowStockOnly: false, movement: '', sort: '', page: 1 })
   const [selected, select] = useState<number[]>([])
   const types = useProductTypes(Number(f.categoryId) || undefined).data ?? []
   const families = useFamilies(Number(f.categoryId) || undefined, Number(f.brandId) || undefined).data ?? []
@@ -68,6 +68,8 @@ export default function Products() {
         {(['class', 'size', 'length'] as const).map(key => <Input key={key} aria-label={key} placeholder={`Filter ${key}`} value={f[key]} onChange={e => set({ [key]: e.target.value, page: 1 })} />)}
         {(['module', 'color', 'series'] as const).map(key => <Input key={key} aria-label={key} placeholder={`Filter ${key}`} value={f[key]} onChange={e => set({ [key]: e.target.value, page: 1 })} />)}
         <Select aria-label="Current rating" value={f.currentRating} onChange={e => set({ currentRating: e.target.value, page: 1 })}><option value="">All current ratings</option><option value="volt">Volt</option><option value="watt">Watt</option><option value="amp">Amp</option></Select>
+        <Input aria-label="Trap type" placeholder="Trap type" value={f.trapType} onChange={e => set({ trapType: e.target.value, page: 1 })} />
+        <Input aria-label="Trap size" placeholder="Trap size" value={f.trapSize} onChange={e => set({ trapSize: e.target.value, page: 1 })} />
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-4">
         <MovementSelect value={f.movement} onChange={(v) => set({ movement: v, page: 1 })} />
@@ -93,7 +95,7 @@ export default function Products() {
                     <Link to={`/products/${p.id}`} className="font-semibold text-ink hover:text-pipe-700 hover:underline">{p.name}</Link>
                     <div className="text-2xs text-ink-faint">{p.code} · {p.brandName}{!p.showOnWeb && ' · hidden on web'}{!p.showOnApp && ' · hidden in app'}</div>
                   </td>
-                  <td className="text-ink-soft">{p.categoryName}<div className="text-2xs">{[p.catalog?.typeName, p.catalog?.class, p.catalog?.productFamily, p.catalog?.size, p.catalog?.length, p.catalog?.module, p.catalog?.color, p.catalog?.series, p.catalog?.currentRating ? `${p.catalog.currentRating[0].toUpperCase()}${p.catalog.currentRating.slice(1)}` : null].map((v) => v?.trim()).filter(Boolean).join(" · ")}</div>{p.subCategoryName && <div className="text-2xs">{p.subCategoryName}</div>}</td>
+                  <td className="text-ink-soft">{p.categoryName}<div className="text-2xs">{[p.catalog?.typeName, p.catalog?.class, p.catalog?.productFamily, p.catalog?.size, p.catalog?.length, p.catalog?.module, p.catalog?.color, p.catalog?.series, p.catalog?.currentRating ? `${p.catalog.currentRating[0].toUpperCase()}${p.catalog.currentRating.slice(1)}` : null, p.catalog?.trapType, p.catalog?.trapSize].map((v) => v?.trim()).filter(Boolean).join(" · ")}</div>{p.subCategoryName && <div className="text-2xs">{p.subCategoryName}</div>}</td>
                   <td className="num text-right">{money(p.listPrice)}</td>
                   <td className="num text-right">{money(p.partnerPrice)}<div className="text-2xs text-ink-faint">−{p.partnerDiscountPercent}%</div></td>
                   <td className="num text-right">{money(p.retailPrice)}<div className="text-2xs text-ink-faint">−{p.retailDiscountPercent}%</div></td>

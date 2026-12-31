@@ -51,8 +51,8 @@ public class ProductAttributeRulesTests
     [Fact]
     public void One_central_attribute_list_drives_labels_and_filter_keys()
     {
-        Assert.Equal("Module, Color, Series, Current Rating", string.Join(", ", ProductAttributes.Names));
-        Assert.Equal("module, color, series, currentRating", string.Join(", ", ProductAttributes.All.Select(a => a.Key)));
+        Assert.Equal("Module, Color, Series, Current Rating, Trap Type, Trap Size", string.Join(", ", ProductAttributes.Names));
+        Assert.Equal("module, color, series, currentRating, trapType, trapSize", string.Join(", ", ProductAttributes.All.Select(a => a.Key)));
     }
 
     [Fact]

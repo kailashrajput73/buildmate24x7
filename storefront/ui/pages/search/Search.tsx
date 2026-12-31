@@ -7,37 +7,8 @@ import { useNavigate } from '@/ui/router';
 import { useCatalog } from '../../session/CatalogContext';
 import { SitePage, PageColumn, PageTitle, PageSubtitle } from '../../shared/SitePage';
 import { ProductTile } from '../../shared/ProductTile';
-import { CircularProgress } from '../../shared/CircularProgress';
 import { textStyle } from '../../theme';
 import { Grid, StateMessage, StateIcon, StateTitle, StateSubtitle } from '../catalog/PipesFittingCategory/PipesFittingCategory.styles';
-
-const Field = styled.label`
-  display: flex;
-  align-items: center;
-  gap: ${({ theme }) => theme.spacing.space3}px;
-  height: 52px;
-  margin: ${({ theme }) => theme.spacing.space5}px 0 ${({ theme }) => theme.spacing.space4}px;
-  padding: 0 ${({ theme }) => theme.spacing.space4}px;
-  background: ${({ theme }) => theme.colors.surface};
-  border: 1px solid ${({ theme }) => theme.colors.outlineVariant};
-  border-radius: ${({ theme }) => theme.radius.md}px;
-  color: ${({ theme }) => theme.colors.outline};
-
-  &:focus-within {
-    border-color: ${({ theme }) => theme.colors.primary};
-    box-shadow: 0 0 0 3px ${({ theme }) => theme.colors.primaryContainer};
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    ${({ theme }) => textStyle(theme.typography.bodyLarge)}
-    color: ${({ theme }) => theme.colors.onSurface};
-  }
-`;
 
 const Chips = styled.div`
   display: flex;
@@ -155,16 +126,10 @@ export function Search({ initialQuery = '', initialCategory = null }: { initialQ
   const searching = !!q.trim() || categoryId != null;
 
   return (
-    <SitePage>
+    <SitePage search={{ value: q, onChange: setQ, loading, inputRef: input }}>
       <PageColumn>
         <PageTitle>Search products</PageTitle>
         <PageSubtitle>Pipes, fittings, taps, wires, switches, tools — search by name, brand or code.</PageSubtitle>
-        <Field>
-          <i className="pi pi-search" aria-hidden />
-          <input ref={input} type="search" value={q} placeholder="e.g. CPVC elbow 20 mm, Havells wire, ball valve"
-            aria-label="Search products" onChange={(e) => setQ(e.target.value)} />
-          {loading && <CircularProgress size={18} />}
-        </Field>
         <Chips role="group" aria-label="Category">
           <Chip type="button" $on={categoryId == null} onClick={() => setCategoryId(null)}>All</Chip>
           {raw.filter((c) => c.productCount > 0).map((c) => (

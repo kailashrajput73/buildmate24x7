@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTheme } from 'styled-components';
 import { api } from '@/lib/api';
 import { useShop } from '@/lib/shop';
@@ -31,6 +31,8 @@ const money = (v: number) => `₹${v.toLocaleString('en-IN', { minimumFractionDi
  * (Size, Colour, Length… from the product's family), price and Add to Cart on the right. Every option is its own
  * product (own code, stock and price), so picking one opens that product's page.
  */
+const OPTION_SCROLL_KEY = 'bm-product-option-scroll';
+
 export function ProductView({ initial }: { initial: ProductDetail }) {
   const theme = useTheme();
   const navigate = useNavigate();
@@ -41,6 +43,7 @@ export function ProductView({ initial }: { initial: ProductDetail }) {
   const { isPartner } = useSession();
   const saved = useWishlist().includes(initial.id);
   const [p, setP] = useState<ProductDetail>(initial);
+  const detailsRef = useRef<HTMLDivElement>(null);
   const [image, setImage] = useState(0);
   const [qty, setQty] = useState(1);
   const [purchaseUnit, setPurchaseUnit] = useState<"Piece" | "Box">("Piece");
@@ -54,10 +57,44 @@ export function ProductView({ initial }: { initial: ProductDetail }) {
     setImage(0);
     setQty(1); setPurchaseUnit("Piece");
     if (shop.user) api<ProductDetail>(`/api/catalog/products/${initial.id}`).then(setP).catch(() => undefined);
+
+    let savedPosition: { productId: number; detailsTop: number; windowTop: number; savedAt: number } | null = null;
+    try {
+      const raw = sessionStorage.getItem(OPTION_SCROLL_KEY);
+      if (raw) savedPosition = JSON.parse(raw);
+    } catch { /* Scroll restoration is best-effort when browser storage is unavailable. */ }
+    if (!savedPosition) return;
+    if (Date.now() - savedPosition.savedAt > 60_000) {
+      sessionStorage.removeItem(OPTION_SCROLL_KEY);
+      return;
+    }
+    if (savedPosition.productId !== initial.id) return;
+    sessionStorage.removeItem(OPTION_SCROLL_KEY);
+    let frame = 0;
+    let restoreFrame = 0;
+    frame = requestAnimationFrame(() => {
+      restoreFrame = requestAnimationFrame(() => {
+        if (detailsRef.current) detailsRef.current.scrollTop = savedPosition!.detailsTop;
+        window.scrollTo(0, savedPosition!.windowTop);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelAnimationFrame(restoreFrame);
+    };
   }, [initial, shop.user]);
 
   const open = (productId: number) => {
-    if (productId !== p.id) navigate(`/p/${productId}`, { replace: true });
+    if (productId === p.id) return;
+    try {
+      sessionStorage.setItem(OPTION_SCROLL_KEY, JSON.stringify({
+        productId,
+        detailsTop: detailsRef.current?.scrollTop ?? 0,
+        windowTop: window.scrollY,
+        savedAt: Date.now(),
+      }));
+    } catch { /* Keep navigation working when browser storage is unavailable. */ }
+    navigate(`/p/${productId}`, { replace: true, scroll: false });
   };
 
   const allAxes = p.variantAxes?.length
@@ -65,7 +102,7 @@ export function ProductView({ initial }: { initial: ProductDetail }) {
     : p.variants.length > 1
       ? [{ name: 'Size', choices: p.variants.map((v) => ({ value: v.label, productId: v.id, selected: v.id === p.id, exact: true, inStock: v.inStock })) }]
       : [];
-  const axisOrder = ['Module', 'Color', 'Series', 'Current Rating', 'Class', 'Size', 'Length'];
+  const axisOrder = ['Module', 'Color', 'Series', 'Current Rating', 'Trap Type', 'Trap Size', 'Class', 'Size', 'Length'];
   const optionAxes = [...allAxes.filter((a) => a.name !== 'Brand')].sort((a, b) => {
     const ai = axisOrder.indexOf(a.name), bi = axisOrder.indexOf(b.name);
     return (ai < 0 ? axisOrder.length : ai) - (bi < 0 ? axisOrder.length : bi);
@@ -129,7 +166,7 @@ export function ProductView({ initial }: { initial: ProductDetail }) {
             </Thumbs>
           )}
         </MediaWrap>
-        <Details>
+        <Details ref={detailsRef}>
           <DetailsInner>
             <Eyebrow>
               <BrandChip>{p.brandName}</BrandChip>

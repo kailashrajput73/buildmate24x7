@@ -1,4 +1,4 @@
-export type CatalogFields = { typeId?: number; typeName?: string; class?: string; familyId?: number; productFamily?: string; familyImageUrl?: string; size?: string; length?: string; packSize?: number; packMrp?: number; boxPrice?: number; boxDiscountType?: string; boxDiscountValue?: number }
+export type CatalogFields = { typeId?: number; typeName?: string; class?: string; familyId?: number; productFamily?: string; familyImageUrl?: string; size?: string; length?: string; packSize?: number; packMrp?: number; boxPrice?: number; boxDiscountType?: string; boxDiscountValue?: number; trapType?: string | null; trapSize?: string | null }
 export type Paged<T> = { items: T[]; total: number; page: number; pageSize: number }
 
 export type ProductCard = {

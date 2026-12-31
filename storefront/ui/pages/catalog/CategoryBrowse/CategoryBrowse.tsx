@@ -267,7 +267,7 @@ export function CategoryBrowse({ categoryId, categoryName, initialSearch = '' }:
   const sortLabel = sortOptions.find((o) => o.sort === filters.sort)?.label;
   return (
     <Screen>
-      <AppHeaderSlot><StorefrontHeader sticky={false} /></AppHeaderSlot>
+      <AppHeaderSlot><StorefrontHeader sticky={false} searchCategoryId={categoryId} /></AppHeaderSlot>
       <Header>
         <HeaderInner>
           <BackSlot>
@@ -290,7 +290,7 @@ export function CategoryBrowse({ categoryId, categoryName, initialSearch = '' }:
             {(facets.attributes ?? []).map((a) => <FilterDropdownButton key={a.key} buttonRef={attrRef(a.key)} label={filters.attrs[a.key] || a.name} onClick={() => toggleMenu(`attr:${a.key}`, 200)} />)}
           </FilterRow>
           <SearchSlot>
-            <HeaderIconButton type="button" aria-label="Search" onClick={() => navigate(AppRoutes.search)}><i className="pi pi-search" aria-hidden="true" /></HeaderIconButton>
+            <HeaderIconButton type="button" aria-label="Search" onClick={() => navigate(`${AppRoutes.search}?categoryId=${categoryId}`)}><i className="pi pi-search" aria-hidden="true" /></HeaderIconButton>
             <CartIconButton />
           </SearchSlot>
         </HeaderInner>

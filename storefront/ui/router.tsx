@@ -11,7 +11,7 @@ const KEY = 'bm_nav_state:'
 const pathOf = (to: string) => to.split(/[?#]/)[0]
 let navCount = 0
 
-export interface NavigateOptions { replace?: boolean; state?: unknown }
+export interface NavigateOptions { replace?: boolean; scroll?: boolean; state?: unknown }
 
 function writeState(to: string, state: unknown) {
   try {
@@ -29,8 +29,9 @@ export function useNavigate() {
     }
     writeState(to, opts?.state)
     navCount++
-    if (opts?.replace) router.replace(to)
-    else router.push(to)
+    const routerOptions = opts?.scroll === undefined ? undefined : { scroll: opts.scroll }
+    if (opts?.replace) router.replace(to, routerOptions)
+    else router.push(to, routerOptions)
   }, [router])
 }
 

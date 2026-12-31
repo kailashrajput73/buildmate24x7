@@ -34,6 +34,7 @@ export type CatalogFields = {
   size?: string; length?: string; packSize?: number; packMrp?: number; boxPrice?: number
   boxDiscountType: 'None' | 'Percentage' | 'Fixed'; boxDiscountValue: number
   module?: string | null; color?: string | null; series?: string | null; currentRating?: CurrentRating | null
+  trapType?: string | null; trapSize?: string | null
 }
 export type CurrentRating = 'volt' | 'watt' | 'amp'
 export type ProductType = {

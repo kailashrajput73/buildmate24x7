@@ -8,12 +8,14 @@ namespace BuildMate.Services.Catalog;
 public record CatalogInput(long? TypeId = null, string? Class = null, string? ProductFamily = null,
     string? Size = null, string? Length = null, decimal? PackSize = null, decimal? PackMrp = null,
     string BoxDiscountType = "None", decimal BoxDiscountValue = 0, long? FamilyId = null,
-    string? Module = null, string? Color = null, string? Series = null, string? CurrentRating = null);
+    string? Module = null, string? Color = null, string? Series = null, string? CurrentRating = null,
+    string? TrapType = null, string? TrapSize = null);
 public record CatalogFields(long? TypeId, string? TypeName, string? Class, long? FamilyId, string? ProductFamily,
     string? FamilyImageUrl, string? Size, decimal? SizeValue, string? SizeUnit, string? SizeDimension,
     decimal? SizeNormalized, string? Length, decimal? LengthValue, string? LengthUnit, decimal? LengthNormalized,
     decimal? PackSize, decimal? PackMrp, string BoxDiscountType, decimal BoxDiscountValue, decimal? BoxPrice,
-    string? Module = null, string? Color = null, string? Series = null, string? CurrentRating = null);
+    string? Module = null, string? Color = null, string? Series = null, string? CurrentRating = null,
+    string? TrapType = null, string? TrapSize = null);
 public record TypeInput(long CategoryId, string Name, int SortOrder, bool IsActive, List<long> SubCategoryIds,
     bool? GroupAcrossBrands = null, string? ClassLabel = null, string? ImageUrl = null);
 /// <summary>
@@ -98,7 +100,7 @@ public static class CatalogStructure
         p.CatalogFamilyId, p.CatalogFamily?.Name ?? p.VariantFamily, p.CatalogFamily?.ImageUrl,
         p.Size, p.SizeValue, p.SizeUnit, p.SizeDimension, p.SizeNormalized, p.Length, p.LengthValue, p.LengthUnit, p.LengthNormalized,
         p.PackSize, p.PackSize is > 0 ? Packaging.Mrp(p) : null, p.BoxDiscountType, p.BoxDiscountValue,
-        p.PackSize is > 0 ? Packaging.Price(p) : null, p.Module, p.Color, p.Series, p.CurrentRating);
+        p.PackSize is > 0 ? Packaging.Price(p) : null, p.Module, p.Color, p.Series, p.CurrentRating, p.TrapType, p.TrapSize);
 
     public static async Task ApplyAsync(AppDbContext db, Product p, CatalogInput input, CancellationToken ct)
     {
@@ -115,6 +117,8 @@ public static class CatalogStructure
         p.Color = Clean(input.Color, 60, "Color");
         p.Series = Clean(input.Series, 120, "Series");
         p.CurrentRating = ProductAttributes.CurrentRating(input.CurrentRating);
+        p.TrapType = Clean(input.TrapType, 120, "Trap Type");
+        p.TrapSize = Clean(input.TrapSize, 120, "Trap Size");
         var size = CatalogMeasure.Parse(input.Size);
         var length = CatalogMeasure.Parse(input.Length, length: true);
         p.Size = size?.Display; p.SizeValue = size?.Value; p.SizeUnit = size?.Unit; p.SizeDimension = size?.Dimension; p.SizeNormalized = size?.NormalizedValue;
@@ -160,12 +164,15 @@ public static class CatalogStructure
     }
 
     public static IQueryable<Product> Filter(IQueryable<Product> q, long? typeId, string? cls, long? familyId, string? size, string? length,
-        string? module = null, string? color = null, string? series = null, string? currentRating = null)
+        string? module = null, string? color = null, string? series = null, string? currentRating = null,
+        string? trapType = null, string? trapSize = null)
     {
         if (!string.IsNullOrWhiteSpace(module)) { var v = module.Trim(); q = q.Where(p => p.Module != null && p.Module.ToLower() == v.ToLower()); }
         if (!string.IsNullOrWhiteSpace(color)) { var v = color.Trim(); q = q.Where(p => p.Color != null && p.Color.ToLower() == v.ToLower()); }
         if (!string.IsNullOrWhiteSpace(series)) { var v = series.Trim(); q = q.Where(p => p.Series != null && p.Series.ToLower() == v.ToLower()); }
         if (!string.IsNullOrWhiteSpace(currentRating)) { var v = ProductAttributes.CurrentRating(currentRating); q = q.Where(p => p.CurrentRating == v); }
+        if (!string.IsNullOrWhiteSpace(trapType)) { var v = trapType.Trim(); q = q.Where(p => p.TrapType != null && p.TrapType.ToLower() == v.ToLower()); }
+        if (!string.IsNullOrWhiteSpace(trapSize)) { var v = trapSize.Trim(); q = q.Where(p => p.TrapSize != null && p.TrapSize.ToLower() == v.ToLower()); }
         if (typeId != null) q = q.Where(p => p.ProductTypeId == typeId);
         if (!string.IsNullOrWhiteSpace(cls)) q = q.Where(p => p.ProductClass == cls);
         if (familyId != null) q = q.Where(p => p.CatalogFamilyId == familyId);
@@ -203,6 +210,8 @@ public static class ProductAttributes
         new("Series", "series", p => Text(p.Series)),
         // Stored as volt / watt / amp; shown as Volt / Watt / Amp (no number or unit is added).
         new("Current Rating", "currentRating", p => Text(p.CurrentRating) is { } r ? char.ToUpperInvariant(r[0]) + r[1..] : null),
+        new("Trap Type", "trapType", p => Text(p.TrapType)),
+        new("Trap Size", "trapSize", p => Text(p.TrapSize)),
     };
 
     public static IEnumerable<string> Names => All.Select(a => a.Name);

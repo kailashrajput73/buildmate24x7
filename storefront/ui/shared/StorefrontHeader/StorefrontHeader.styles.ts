@@ -123,6 +123,38 @@ export const SearchPill = styled.button`
   }
 `;
 
+/** Active search field shown in place of the navigation pill on the search page. */
+export const SearchInputShell = styled.label`
+  flex: 1;
+  min-width: 0;
+  max-width: ${({ theme }) => theme.layout.checkoutSearchMaxWidth}px;
+  height: ${({ theme }) => theme.spacing.space10 + theme.spacing.space1}px;
+  display: flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.spacing.space3}px;
+  padding: 0 ${({ theme }) => theme.spacing.space5}px;
+  border-radius: ${({ theme }) => theme.radius.pill}px;
+  background: ${({ theme }) => theme.colors.surface};
+  ${({ theme }) => textStyle(theme.typography.bodyMedium)}
+  color: ${({ theme }) => theme.colors.outline};
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: ${({ theme }) => theme.colors.onSurface};
+    font: inherit;
+  }
+
+  i {
+    flex-shrink: 0;
+    font-size: 18px;
+    color: ${({ theme }) => theme.colors.onSurface};
+  }
+`;
+
 export const HeaderActions = styled.div`
   display: flex;
   align-items: center;
